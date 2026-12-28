@@ -99,6 +99,55 @@
     padding: 4px 10px;
     border-radius: 6px;
   }
+  .cinema-section {
+    max-width: 1040px;
+    margin: 44px auto 0;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 32px 28px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 44px;
+  }
+  .phone-frame {
+    width: 286px;
+    height: 616px;
+    padding: 10px;
+    border-radius: 42px;
+    background: linear-gradient(145deg, #2A303E, #12151C 55%, #232936);
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    position: relative;
+  }
+  .phone-screen {
+    width: 100%;
+    height: 100%;
+    border-radius: 33px;
+    overflow: hidden;
+    background: #030406;
+  }
+  .phone-screen img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .cinema-meta {
+    max-width: 420px;
+  }
+  .cinema-meta h2 {
+    margin: 0 0 12px;
+    font-size: 22px;
+    letter-spacing: -0.02em;
+  }
+  .cinema-meta p {
+    margin: 0 0 16px;
+    font-size: 13.5px;
+    line-height: 1.7;
+    color: var(--muted);
+  }
 </style>
 </head>
 <body>
@@ -107,7 +156,7 @@
       <h1>Kestrel 红隼 · 纯 SVG 品牌动效</h1>
       <p class="sub">100% 精确复用 4-Path 原始几何路径 · 零 JavaScript · 原生支持 GitHub README / 浏览器 / 启动屏</p>
     </div>
-    <span class="tag">4 套独立 SVG 动效</span>
+    <span class="tag">5 套独立 SVG 动效</span>
   </header>
   <main class="grid">
     <section class="card">
@@ -135,5 +184,19 @@
       <span class="file">kestrel-anim-hover.svg</span>
     </section>
   </main>
+
+  <section class="cinema-section">
+    <div class="phone-frame">
+      <div class="phone-screen">
+        <img src="kestrel-anim-mobile-splash.svg" alt="Kestrel Mobile Full-Screen Boot Cinema">
+      </div>
+    </div>
+    <div class="cinema-meta">
+      <span class="tag" style="display:inline-block;margin-bottom:14px;">9:20 手机全屏开屏大片</span>
+      <h2>5. 破晓俯冲 · Mobile Cinema</h2>
+      <p>面向现代全面屏旗舰手机设计的全屏品牌启动动画：融合「曜石流光」双色体积光带、瑞士航电刻度准星、斜向高速破风气流、CAD 激光描边预览、红隼四片几何体俯冲锁位、朱砂翼尖点火冲击波，以及克制的宽字距品牌字标与底部流光进度条。</p>
+      <span class="file">kestrel-anim-mobile-splash.svg</span>
+    </div>
+  </section>
 </body>
 </html>
