@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -1923,6 +1925,21 @@ class KestrelContainerRuntime(
         }
     }
 
+    fun isLocalTcpPortOpen(port: Int): Boolean = runCatching {
+        Socket().use { s ->
+            s.connect(InetSocketAddress("127.0.0.1", port), 200)
+            true
+        }
+    }.getOrDefault(false)
+
+    fun refreshSshdStatus(): Boolean {
+        val alive = isLocalTcpPortOpen(2222)
+        if (_sshdRunning.value != alive) {
+            _sshdRunning.value = alive
+        }
+        return alive
+    }
+
     /** Start or stop real unprivileged OpenSSH server on port 2222 via dedicated background PRoot process (independent of PTY). */
     fun setSshServerEnabled(enabled: Boolean, onDone: (String) -> Unit) {
         scope.launch(Dispatchers.IO) {
@@ -1937,6 +1954,13 @@ class KestrelContainerRuntime(
                 _sshdRunning.value = false
                 runCatching { dev.kestrel.linux.KestrelApp.instance.prefs.sshdEnabled = false }
                 onDone("已停止端口 2222 的 OpenSSH 服务")
+                return@launch
+            }
+
+            if (isLocalTcpPortOpen(2222)) {
+                _sshdRunning.value = true
+                runCatching { dev.kestrel.linux.KestrelApp.instance.prefs.sshdEnabled = true }
+                onDone("OpenSSH 已在端口 2222 运行中")
                 return@launch
             }
 
@@ -1973,8 +1997,8 @@ class KestrelContainerRuntime(
             val sshCmd = "mkdir -p /run/sshd /home/.ssh && chmod 700 /home/.ssh && " +
                 "[ -f /etc/ssh/ssh_host_ed25519_key ] || /usr/bin/ssh-keygen -t ed25519 -f /etc/ssh/ssh_host_ed25519_key -N '' >/dev/null 2>&1; " +
                 "echo 'root:kestrel' | /usr/sbin/chpasswd 2>/dev/null || true; " +
-                "exec /usr/sbin/sshd -D -p 2222 -h /etc/ssh/ssh_host_ed25519_key " +
-                "-o PermitRootLogin=yes -o PasswordAuthentication=yes -o UsePAM=no -o StrictModes=no -o PidFile=/run/sshd/kestrel.pid"
+                "exec /usr/sbin/sshd -D -e -p 2222 -h /etc/ssh/ssh_host_ed25519_key " +
+                "-o ListenAddress=0.0.0.0 -o PermitRootLogin=yes -o PasswordAuthentication=yes -o UsePAM=no -o StrictModes=no -o PidFile=/run/sshd/kestrel.pid"
             argList.addAll(listOf("-w", "/home", "/bin/bash", "-c", sshCmd))
 
             val proc = runCatching {
@@ -1995,11 +2019,12 @@ class KestrelContainerRuntime(
 
             sshdProotProcess = proc
             var listening = false
-            repeat(18) {
-                if (KestrelNativeBridge.listListeningPorts().contains(2222)) {
+            repeat(22) {
+                if (isLocalTcpPortOpen(2222)) {
                     listening = true
                     return@repeat
                 }
+                if (proc != null && !proc.isAlive) return@repeat
                 kotlinx.coroutines.delay(150)
             }
             _sshdRunning.value = listening
@@ -2007,9 +2032,12 @@ class KestrelContainerRuntime(
             if (listening) {
                 onDone("OpenSSH 已在端口 2222 启动（默认密码 kestrel，支持公钥免密）")
             } else {
+                val errLine = runCatching {
+                    proc?.inputStream?.bufferedReader()?.readText()?.lines()?.lastOrNull { it.isNotBlank() }
+                }.getOrNull().orEmpty()
                 runCatching { proc?.destroyForcibly() }
                 sshdProotProcess = null
-                onDone("OpenSSH 启动失败，请检查端口 2222 是否被占用")
+                onDone(if (errLine.isNotBlank()) "OpenSSH 启动失败：$errLine" else "OpenSSH 启动失败，请检查端口 2222")
             }
         }
     }

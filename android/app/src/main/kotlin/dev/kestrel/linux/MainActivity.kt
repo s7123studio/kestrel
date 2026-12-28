@@ -181,7 +181,9 @@ class MainActivity : ComponentActivity() {
                                 desktopPreview = null
                             }
                             listeningPorts = withContext(Dispatchers.IO) {
-                                KestrelNativeBridge.listListeningPorts()
+                                val base = KestrelNativeBridge.listListeningPorts().toMutableSet()
+                                if (containerRuntime.refreshSshdStatus()) base.add(2222)
+                                base.sorted()
                             }
                             lanIp = resolveLanIpv4()
                         }
