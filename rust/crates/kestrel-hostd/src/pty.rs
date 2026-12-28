@@ -46,10 +46,7 @@ pub fn spawn_pty(
 
     // Open /dev/ptmx directly (works identically on Android Bionic and standard Linux without libutil)
     unsafe {
-        master_fd = libc::open(
-            b"/dev/ptmx\0".as_ptr() as *const libc::c_char,
-            libc::O_RDWR | libc::O_NOCTTY,
-        );
+        master_fd = libc::open(c"/dev/ptmx".as_ptr(), libc::O_RDWR | libc::O_NOCTTY);
         if master_fd < 0 {
             return Err(format!(
                 "open(/dev/ptmx) failed: {}",
