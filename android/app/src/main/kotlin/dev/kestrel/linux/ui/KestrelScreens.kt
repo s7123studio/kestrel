@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -46,6 +47,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -146,17 +148,33 @@ fun CockpitScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = "⌘ 指令",
-                    fontSize = 11.5.sp,
+                    text = "⌘",
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     color = KestrelColors.Titanium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .clip(RoundedCornerShape(10.dp))
                         .background(Color(0xFF12151C))
-                        .border(0.5.dp, Color(0xFF262C38), RoundedCornerShape(999.dp))
+                        .border(0.5.dp, Color(0xFF262C38), RoundedCornerShape(10.dp))
                         .clickable { onOpenCommandPod() }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
                 )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF12151C))
+                        .border(0.5.dp, Color(0xFF262C38), RoundedCornerShape(10.dp))
+                        .clickable { onOpenSettings() },
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_row_settings),
+                        contentDescription = "系统设置",
+                        tint = KestrelColors.Titanium,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
                 LiveStatusBadge(label = statusLabel, color = statusColor, pulsing = pulsing)
             }
         }
@@ -245,9 +263,19 @@ fun CockpitScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("性能档位", fontSize = 12.sp, color = KestrelColors.Steel, fontWeight = FontWeight.Medium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = if (runMode == ServiceRunMode.SMART_FROZEN) "唤醒" else "热冻结",
+                        text = if (runMode == ServiceRunMode.HEADLESS_SERVER) "无头中" else "无头模式",
+                        fontSize = 11.5.sp,
+                        color = if (runMode == ServiceRunMode.HEADLESS_SERVER) KestrelColors.Vermilion else KestrelColors.Steel,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (runMode == ServiceRunMode.HEADLESS_SERVER) Color(0x22FF4E2A) else Color(0xFF12151C))
+                            .clickable { onStartHeadless() }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                    Text(
+                        text = if (runMode == ServiceRunMode.SMART_FROZEN) "恢复" else "热冻结",
                         fontSize = 11.5.sp,
                         color = if (runMode == ServiceRunMode.SMART_FROZEN) Color(0xFF60A5FA) else KestrelColors.Steel,
                         modifier = Modifier
@@ -289,57 +317,111 @@ fun CockpitScreen(
             )
         }
 
-        // Linear-Style Hairline Structured Feature List with Bespoke SVG Icons
-        Column(modifier = Modifier.fillMaxWidth()) {
-            PrecisionListRow(
-                title = "端口与远程 SSH",
-                subtitle = "局域网 $lanIp · 自动发现监听端口与二维码",
-                badge = if (listeningPorts.isNotEmpty()) "${listeningPorts.size} 个端口" else "SSH",
-                badgeColor = if (listeningPorts.isNotEmpty()) KestrelColors.Mint else KestrelColors.Steel,
-                iconRes = R.drawable.ic_row_ssh,
-                onClick = { showPortsDialog = true },
-            )
-            PrecisionListRow(
-                title = "管理 /home 文件",
-                subtitle = "支持从系统分享直传至 /home/Inbox 与导出到相册/下载",
-                badge = "文件",
-                iconRes = R.drawable.ic_row_folder,
-                onClick = { showHomeBrowser = true },
-            )
-            PrecisionListRow(
-                title = "网络与代理桥接",
-                subtitle = "自动同步手机 DNS · 统一配置终端、git 与 Chromium 代理",
-                badge = if (proxyEnabled) proxyEndpoint else "直连",
-                badgeColor = if (proxyEnabled) KestrelColors.Vermilion else KestrelColors.Steel,
-                iconRes = R.drawable.ic_row_network,
-                onClick = { showProxyDialog = true },
-            )
-            PrecisionListRow(
-                title = "系统快照与无损重置",
-                subtitle = "独立 /home 卷保护，随时 1 秒回滚系统层",
-                badge = "${snapshots.size} 份快照",
-                iconRes = R.drawable.ic_snapshot_layers,
-                onClick = { showSnapshots = !showSnapshots },
-            )
-            AnimatedVisibility(visible = showSnapshots) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+        // Flagship 2x2 Quick Action Grid (large thumb targets, instant visual scan, zero 7-row text soup)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CockpitQuickTile(
+                    title = "应用台",
+                    status = "Linux 应用与快捷方式",
+                    iconRes = R.drawable.ic_row_apps,
+                    accentColor = KestrelColors.Mint,
+                    onClick = onOpenAppDrawer,
+                    modifier = Modifier.weight(1f),
+                )
+                CockpitQuickTile(
+                    title = "/home 文件",
+                    status = "浏览、导出与收件箱",
+                    iconRes = R.drawable.ic_row_folder,
+                    onClick = { showHomeBrowser = true },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                CockpitQuickTile(
+                    title = "远程 SSH",
+                    status = if (listeningPorts.isNotEmpty()) "${listeningPorts.size} 端口 · $lanIp" else lanIp,
+                    iconRes = R.drawable.ic_row_ssh,
+                    accentColor = if (listeningPorts.isNotEmpty()) KestrelColors.Mint else null,
+                    onClick = { showPortsDialog = true },
+                    modifier = Modifier.weight(1f),
+                )
+                CockpitQuickTile(
+                    title = "网络代理",
+                    status = if (proxyEnabled) proxyEndpoint else "直连 · 同步 DNS",
+                    iconRes = R.drawable.ic_row_network,
+                    accentColor = if (proxyEnabled) KestrelColors.Vermilion else null,
+                    onClick = { showProxyDialog = true },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
+        // Dedicated Standalone Snapshots Card
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF0B0E14))
+                .border(0.5.dp, Color(0xFF1E2430), RoundedCornerShape(16.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        TactileActionButton(label = "+ 创建快照", onClick = onCreateSnapshot, modifier = Modifier.weight(1f))
-                        TactileActionButton(label = "保留 /home 重置", danger = true, onClick = onFactoryResetKeepHome, modifier = Modifier.weight(1f))
+                    Icon(
+                        painter = painterResource(R.drawable.ic_snapshot_layers),
+                        contentDescription = null,
+                        tint = KestrelColors.Titanium,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Column {
+                        Text("系统快照", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Titanium)
+                        Text(
+                            text = if (snapshots.isEmpty()) "独立 /home 卷保护，可随时回滚系统层" else "已有 ${snapshots.size} 份系统快照",
+                            fontSize = 11.5.sp,
+                            color = KestrelColors.Muted,
+                        )
                     }
+                }
+                Text(
+                    text = "+ 新建",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF07080A),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFFF4F6FA))
+                        .clickable { onCreateSnapshot() }
+                        .padding(horizontal = 11.dp, vertical = 5.dp),
+                )
+            }
+
+            if (snapshots.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     snapshots.forEach { snap ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF0C0E12))
-                                .border(0.5.dp, Color(0xFF1E232D), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .background(Color(0xFF11151E))
+                                .border(0.5.dp, Color(0xFF222836), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -348,7 +430,7 @@ fun CockpitScreen(
                                 Text("${snap.createdAt} · ${snap.sizeMb} MB", fontSize = 11.sp, color = KestrelColors.Muted)
                             }
                             Text(
-                                text = "回滚",
+                                text = "恢复",
                                 fontSize = 12.sp,
                                 color = KestrelColors.Vermilion,
                                 fontWeight = FontWeight.SemiBold,
@@ -360,30 +442,32 @@ fun CockpitScreen(
                     }
                 }
             }
-            PrecisionListRow(
-                title = "Linux 应用与主屏快捷方式",
-                subtitle = "自动发现 Debian 已安装应用，支持一键固定到安卓主屏直启",
-                badge = "应用台",
-                badgeColor = KestrelColors.Mint,
-                iconRes = R.drawable.ic_row_apps,
-                onClick = onOpenAppDrawer,
-            )
-            PrecisionListRow(
-                title = "系统设置、镜像源与诊断",
-                subtitle = "防杀后台白名单 · 手机存储直通 · 国内 APT 源 · SSH 公钥 · 关于",
-                badge = "设置",
-                iconRes = R.drawable.ic_row_settings,
-                onClick = onOpenSettings,
-            )
-            PrecisionListRow(
-                title = "无头服务器模式",
-                subtitle = "关闭图形界面低功耗挂机运行编译与 SSH 服务",
-                badge = if (runMode == ServiceRunMode.HEADLESS_SERVER) "运行中" else "切换",
-                badgeColor = if (runMode == ServiceRunMode.HEADLESS_SERVER) KestrelColors.Vermilion else KestrelColors.Steel,
-                iconRes = R.drawable.ic_row_server,
-                showDivider = false,
-                onClick = onStartHeadless,
-            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (showSnapshots) "收起重置选项" else "需要重装系统层？",
+                    fontSize = 11.5.sp,
+                    color = KestrelColors.Muted,
+                    modifier = Modifier.clickable { showSnapshots = !showSnapshots },
+                )
+                AnimatedVisibility(visible = showSnapshots) {
+                    Text(
+                        text = "保留 /home 重置系统",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFFF6B6D),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0x1AFF4D4F))
+                            .clickable { onFactoryResetKeepHome() }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(108.dp))
@@ -1052,5 +1136,75 @@ fun TelemetryAndUsbScreen(
         }
 
         Spacer(modifier = Modifier.height(92.dp))
+    }
+}
+
+@Composable
+private fun CockpitQuickTile(
+    title: String,
+    status: String,
+    iconRes: Int,
+    accentColor: Color? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color(0xFF0B0E14))
+            .border(0.5.dp, Color(0xFF1E2430), RoundedCornerShape(16.dp))
+            .clickable {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onClick()
+            }
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF131823)),
+            ) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = title,
+                    tint = accentColor ?: KestrelColors.Titanium,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            if (accentColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(accentColor),
+                )
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = KestrelColors.Titanium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = status,
+                fontSize = 11.5.sp,
+                color = KestrelColors.Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
