@@ -214,8 +214,19 @@ class MainActivity : ComponentActivity() {
                     val dm = resources.displayMetrics
                     val longSide = maxOf(dm.widthPixels, dm.heightPixels)
                     val shortSide = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1)
-                    val desktopH = if (targetDisplay != null) 1080 else 720
-                    val desktopW = if (targetDisplay != null) 1920 else (((desktopH * longSide) / shortSide) / 16) * 16
+                    val shortFb = 720
+                    val longFb = (((shortFb * longSide) / shortSide) / 16) * 16
+                    val isPortrait = targetDisplay == null && KestrelApp.instance.prefs.desktopPortrait
+                    val desktopW = when {
+                        targetDisplay != null -> 1920
+                        isPortrait -> shortFb
+                        else -> longFb
+                    }
+                    val desktopH = when {
+                        targetDisplay != null -> 1080
+                        isPortrait -> longFb
+                        else -> shortFb
+                    }
                     val desktopScale = if (targetDisplay != null) 1.0f else KestrelApp.instance.prefs.desktopScale
                     KestrelEngineService.dispatch(this@MainActivity, KestrelEngineService.ACTION_START_DESKTOP)
                     if (containerRuntime.isDesktopInstalled()) {

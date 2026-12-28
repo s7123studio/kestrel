@@ -34,6 +34,10 @@ class KestrelPreferences(context: Context) {
         get() = prefs.getFloat("desktop_scale", 1.25f).coerceIn(1.0f, 1.75f)
         set(value) = prefs.edit().putFloat("desktop_scale", value.coerceIn(1.0f, 1.75f)).apply()
 
+    var desktopPortrait: Boolean
+        get() = prefs.getBoolean("desktop_portrait", false)
+        set(value) = prefs.edit().putBoolean("desktop_portrait", value).apply()
+
     var terminalFontSizeSp: Float
         get() = prefs.getFloat("terminal_font_size_sp", 12.5f).coerceIn(8.5f, 24f)
         set(value) = prefs.edit().putFloat("terminal_font_size_sp", value.coerceIn(8.5f, 24f)).apply()

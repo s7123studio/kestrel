@@ -233,12 +233,17 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val prefs = KestrelApp.instance.prefs
+        portraitMode = prefs.desktopPortrait
+        requestedOrientation = if (portraitMode) {
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        } else {
+            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        }
         // Full-bleed edge-to-edge by default on punch-hole displays; cutout avoidance is strictly user-optional
         window.attributes = window.attributes.apply {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
-        val prefs = KestrelApp.instance.prefs
         if (prefs.keepScreenOn) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
@@ -647,8 +652,9 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
             audioBtn.setTextColor(if (audioMuted) Color.parseColor("#8C95A4") else Color.parseColor("#E6EAF0"))
         }
         heroRow.addView(audioBtn)
-        orientationBtn = makeHeroTile("切竖屏", 0.95f) {
+        orientationBtn = makeHeroTile(if (portraitMode) "切横屏" else "切竖屏", 0.95f) {
             portraitMode = !portraitMode
+            prefs.desktopPortrait = portraitMode
             requestedOrientation = if (portraitMode) {
                 ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             } else {
