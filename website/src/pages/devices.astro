@@ -38,7 +38,7 @@ const devices = [
           <tbody id="devices-tbody">
             {devices.map((d) => (
               <tr>
-                <td style="color: var(--text); font-weight: 500;">{d.model}</td>
+                <td class="col-model">{d.model}</td>
                 <td>{d.soc}</td>
                 <td>{d.os}</td>
                 <td><code>{d.gpu}</code></td>
@@ -64,7 +64,7 @@ const devices = [
       data.devices.forEach((d) => {
         const tr = document.createElement('tr');
         tr.innerHTML = `
-          <td style="color: var(--text); font-weight: 500;">${d.device_model}</td>
+          <td class="col-model">${d.device_model}</td>
           <td>${d.soc_gpu}</td>
           <td>Android SDK ${d.android_sdk} (${Math.round(d.page_size / 1024)}KB)</td>
           <td><code>${d.turnip_active ? 'Turnip HW' : 'Standard'}</code></td>
@@ -77,8 +77,9 @@ const devices = [
     .catch(() => {});
 </script>
 
-<style>
+<style is:global>
   .table-wrap {
+    margin-top: 32px;
     overflow-x: auto;
     border: 1px solid var(--border);
     border-radius: 16px;
@@ -87,14 +88,18 @@ const devices = [
   .dev-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13.5px;
+    font-size: 13px;
     text-align: left;
   }
   .dev-table th, .dev-table td {
-    padding: 14px 16px;
+    padding: 14px 14px;
     border-bottom: 1px solid var(--border);
     color: var(--text-secondary);
-    white-space: nowrap;
+    vertical-align: middle;
+  }
+  .dev-table td.col-model {
+    color: var(--text);
+    font-weight: 500;
   }
   .dev-table th {
     font-family: var(--font-mono);
@@ -103,6 +108,7 @@ const devices = [
     letter-spacing: 0.08em;
     color: var(--text-muted);
     background: #06080B;
+    white-space: nowrap;
   }
   .dev-table tr:last-child td {
     border-bottom: none;
