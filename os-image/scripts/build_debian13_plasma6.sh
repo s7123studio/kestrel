@@ -28,6 +28,8 @@ PLASMA6_PACKAGES=(
   plasma-desktop plasma-workspace kwin-wayland xwayland
   breeze breeze-icon-theme breeze-gtk-theme
   konsole dolphin systemsettings kinfocenter
+  plasma-pa powerdevil plasma-nm kscreen kde-config-gtk-style kde-config-screenlocker
+  xdg-desktop-portal-kde libkf6config-bin qdbus-qt6 kde-cli-tools
   kwin-addons plasma-widgets-addons plasma-wallpapers-addons plasma-runners-addons
   kio-extras ffmpegthumbs kdegraphics-thumbnailers kde-spectacle okular
   chromium chromium-l10n kate plasma-systemmonitor gwenview ark kcalc

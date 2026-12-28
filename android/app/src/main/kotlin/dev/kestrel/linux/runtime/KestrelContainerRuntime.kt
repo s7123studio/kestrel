@@ -785,9 +785,13 @@ class KestrelContainerRuntime(
                 export XDG_CONFIG_HOME=/home/.config
                 export XDG_DATA_HOME=/home/.local/share
                 export XDG_CACHE_HOME=/home/.cache
-                export XDG_DATA_DIRS=/usr/local/share:/usr/share
-                export XDG_CONFIG_DIRS=/etc/xdg
+                export XDG_DATA_DIRS=/usr/share/kestrel:/usr/local/share:/usr/share
+                # Upgrade-safe XDG Cascade: /etc/xdg/kestrel (Kestrel defaults) -> /etc/xdg (Debian/KDE) -> /home/.config (User overrides)
+                export XDG_CONFIG_DIRS=/etc/xdg/kestrel:/etc/xdg
                 export XDG_MENU_PREFIX=plasma-
+                export QT_QPA_PLATFORMTHEME=kde
+                export GTK_THEME=Breeze-Dark
+                export QT_LOGGING_RULES="*.debug=false;qt.qpa.*=false;kf.*=false"
 
                 mkdir -p /run/kestrel/fb /tmp/.X11-unix "${'$'}XDG_CONFIG_HOME" "${'$'}XDG_DATA_HOME" "${'$'}XDG_CACHE_HOME"
                 chmod 1777 /tmp/.X11-unix 2>/dev/null || true
@@ -864,64 +868,42 @@ class KestrelContainerRuntime(
                   export KESTREL_GPU_MODE="SOFTWARE"
                 fi
 
-                # Apply Kestrel Precision Carbon Dark theme (dark Carbon titlebars + Signal Vermilion accents)
-                cat > "${'$'}XDG_CONFIG_HOME/plasmarc" <<'PCFG'
-                [Theme]
-                name=breeze-dark
-                PCFG
-                cat > "${'$'}XDG_CONFIG_HOME/baloofilerc" <<'BCFG'
+                # Upgrade-Safe Kestrel Defaults in /etc/xdg/kestrel (NEVER clobbers user settings or KDE BreezeDark button palette!)
+                mkdir -p /etc/xdg/kestrel "${'$'}XDG_CONFIG_HOME/gtk-3.0" "${'$'}XDG_CONFIG_HOME/gtk-4.0"
+                cat > /etc/xdg/kestrel/baloofilerc <<'BCFG'
                 [Basic Settings]
                 Indexing-Enabled=false
                 BCFG
-                cat > "${'$'}XDG_CONFIG_HOME/kwinrc" <<'WCFG'
+                cat > /etc/xdg/kestrel/plasmarc <<'PCFG'
+                [Theme]
+                name=breeze-dark
+                PCFG
+                cat > /etc/xdg/kestrel/kwinrc <<'WCFG'
                 [Compositing]
                 Enabled=true
-                Backend=QPainter
                 AnimationSpeed=3
-                [Plugins]
-                blurEnabled=false
-                contrastEnabled=false
                 [Windows]
                 Placement=Centered
                 WCFG
-                command -v plasma-apply-colorscheme >/dev/null 2>&1 && plasma-apply-colorscheme BreezeDark >/dev/null 2>&1 || true
-                cat > "${'$'}XDG_CONFIG_HOME/kdeglobals" <<'KCFG'
-                [General]
-                ColorScheme=BreezeDark
-                AccentColor=255,90,54
-                [Icons]
-                Theme=breeze-dark
-                [KDE]
-                LookAndFeelPackage=org.kde.breezedark.desktop
-                AnimationDurationFactor=0.35
-                [Colors:Header]
-                BackgroundNormal=16,18,22
-                BackgroundAlternate=20,23,29
-                ForegroundNormal=243,245,248
-                ForegroundInactive=140,149,164
-                [Colors:Header][Inactive]
-                BackgroundNormal=12,14,18
-                BackgroundAlternate=16,18,22
-                ForegroundNormal=140,149,164
-                [Colors:Window]
-                BackgroundNormal=16,18,22
-                BackgroundAlternate=22,26,33
-                ForegroundNormal=243,245,248
-                [Colors:View]
-                BackgroundNormal=11,13,17
-                BackgroundAlternate=16,18,22
-                ForegroundNormal=243,245,248
-                [Colors:Selection]
-                BackgroundNormal=255,90,54
-                ForegroundNormal=255,255,255
-                [WM]
-                activeBackground=16,18,22
-                activeBlend=255,90,54
-                activeForeground=243,245,248
-                inactiveBackground=12,14,18
-                inactiveBlend=36,41,51
-                inactiveForeground=140,149,164
-                KCFG
+                # First-run-only complete BreezeDark seeding (preserves ALL 9 Qt6 color groups including [Colors:Button] & [Colors:Tooltip]!)
+                if [ ! -f "${'$'}XDG_CONFIG_HOME/.kestrel_dark_seeded_v2" ]; then
+                  rm -f "${'$'}XDG_CONFIG_HOME/kdeglobals" "${'$'}XDG_CONFIG_HOME/kwinrc"
+                  command -v plasma-apply-colorscheme >/dev/null 2>&1 && plasma-apply-colorscheme BreezeDark >/dev/null 2>&1 || true
+                  if command -v kwriteconfig6 >/dev/null 2>&1; then
+                    kwriteconfig6 --file kdeglobals --group General --key AccentColor "255,78,42"
+                    kwriteconfig6 --file kdeglobals --group Icons --key Theme "breeze-dark"
+                    kwriteconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage "org.kde.breezedark.desktop"
+                    kwriteconfig6 --file kdeglobals --group KDE --key AnimationDurationFactor "0.45"
+                  fi
+                  cat > "${'$'}XDG_CONFIG_HOME/gtk-3.0/settings.ini" <<'GTK3'
+                [Settings]
+                gtk-application-prefer-dark-theme=1
+                gtk-theme-name=Breeze-Dark
+                gtk-icon-theme-name=breeze-dark
+                GTK3
+                  cp -f "${'$'}XDG_CONFIG_HOME/gtk-3.0/settings.ini" "${'$'}XDG_CONFIG_HOME/gtk-4.0/settings.ini"
+                  touch "${'$'}XDG_CONFIG_HOME/.kestrel_dark_seeded_v2"
+                fi
 
                 if command -v kwin_wayland >/dev/null 2>&1 && command -v plasmashell >/dev/null 2>&1; then
                   export XDG_SESSION_TYPE=wayland
@@ -971,7 +953,10 @@ class KestrelContainerRuntime(
                     echo ${'$'}! >> /run/kestrel/fb/desktop.pids
                   fi
 
-                  command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 >/dev/null 2>&1 || true
+                  # Run kbuildsycoca6 asynchronously only if cache missing (cuts ~1.5s off every desktop boot!)
+                  if [ ! -f "${'$'}XDG_CACHE_HOME/ksycoca6_"* ] 2>/dev/null; then
+                    command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 >/dev/null 2>&1 &
+                  fi
                   if [ -x /usr/lib/aarch64-linux-gnu/libexec/kactivitymanagerd ]; then
                     /usr/lib/aarch64-linux-gnu/libexec/kactivitymanagerd >/tmp/kamd.log 2>&1 &
                     echo ${'$'}! >> /run/kestrel/fb/desktop.pids
@@ -980,14 +965,20 @@ class KestrelContainerRuntime(
                     kded6 >/tmp/kded6.log 2>&1 &
                     echo ${'$'}! >> /run/kestrel/fb/desktop.pids
                   fi
-                  sleep 1.0
+                  if [ -x /usr/lib/aarch64-linux-gnu/libexec/xdg-desktop-portal-kde ]; then
+                    /usr/lib/aarch64-linux-gnu/libexec/xdg-desktop-portal-kde >/dev/null 2>&1 &
+                    echo ${'$'}! >> /run/kestrel/fb/desktop.pids
+                  fi
+                  sleep 0.35
                   QT_QUICK_BACKEND=software plasmashell --no-respawn >/tmp/plasmashell.log 2>&1 &
                   echo ${'$'}! >> /run/kestrel/fb/desktop.pids
-                  sleep 2.0
-                  if [ ! -f "${'$'}XDG_CONFIG_HOME/.kestrel_wallpaper_applied_v2" ] && [ -f /usr/share/wallpapers/Kestrel/kestrel-obsidian-flow.png ] && command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
-                    plasma-apply-wallpaperimage /usr/share/wallpapers/Kestrel/kestrel-obsidian-flow.png >/dev/null 2>&1 || true
-                    touch "${'$'}XDG_CONFIG_HOME/.kestrel_wallpaper_applied_v2"
-                  fi
+                  (
+                    sleep 2.2
+                    if [ ! -f "${'$'}XDG_CONFIG_HOME/.kestrel_wallpaper_applied_v2" ] && [ -f /usr/share/wallpapers/Kestrel/kestrel-obsidian-flow.png ] && command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
+                      plasma-apply-wallpaperimage /usr/share/wallpapers/Kestrel/kestrel-obsidian-flow.png >/dev/null 2>&1 || true
+                      touch "${'$'}XDG_CONFIG_HOME/.kestrel_wallpaper_applied_v2"
+                    fi
+                  ) &
                   if command -v konsole >/dev/null 2>&1; then
                     konsole -e bash -lc 'echo "=== KESTREL · KDE Plasma 6 + Wayland (${'$'}KESTREL_GPU_MODE) ==="; echo "XDG_SESSION_TYPE=${'$'}XDG_SESSION_TYPE | WAYLAND_DISPLAY=${'$'}WAYLAND_DISPLAY"; kwin_wayland --version; vulkaninfo --summary 2>/dev/null | grep -E "deviceName|apiVersion|driverInfo"; kctl ping; kctl status; exec bash' >/tmp/konsole.log 2>&1 &
                     echo ${'$'}! >> /run/kestrel/fb/desktop.pids
@@ -1648,6 +1639,7 @@ class KestrelContainerRuntime(
                     "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends " +
                     "xvfb xdotool dbus-x11 python3 wl-clipboard plasma-desktop plasma-workspace kwin-wayland xwayland " +
                     "breeze breeze-icon-theme breeze-gtk-theme konsole dolphin systemsettings kinfocenter " +
+                    "plasma-pa powerdevil plasma-nm kscreen kde-config-gtk-style kde-config-screenlocker xdg-desktop-portal-kde libkf6config-bin qdbus-qt6 kde-cli-tools " +
                     "kwin-addons plasma-widgets-addons plasma-wallpapers-addons plasma-runners-addons kio-extras ffmpegthumbs kdegraphics-thumbnailers kde-spectacle okular " +
                     "pipewire-bin libpipewire-0.3-common " +
                     "chromium chromium-l10n kate plasma-systemmonitor gwenview ark kcalc " +

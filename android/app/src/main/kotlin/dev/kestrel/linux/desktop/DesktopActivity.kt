@@ -143,6 +143,7 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
     private var activeBlitCount = 0
     private var idleTickCount = 0
     private var lastFpsTime = System.nanoTime()
+    private var lastBlitAttemptNanos = 0L
 
     // Inertial 2-Finger Fling Scroll Engine
     private var scrollVelocityTracker: VelocityTracker? = null
@@ -1559,6 +1560,12 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
 
     override fun doFrame(frameTimeNanos: Long) {
         if (displayHandle == 0L) return
+        // Smooth 60Hz pacing gate on 120Hz displays: avoids redundant 120Hz main-thread SHM hashing while matching Xvfb/KWin 60fps
+        if (frameTimeNanos - lastBlitAttemptNanos < 15_500_000L) {
+            Choreographer.getInstance().postFrameCallback(this)
+            return
+        }
+        lastBlitAttemptNanos = frameTimeNanos
         val rc = KestrelNativeBridge.displayBlit(displayHandle)
         if (rc == 1) activeBlitCount++ else if (rc == 2) idleTickCount++
         if (rc == 1 || rc == 2) {

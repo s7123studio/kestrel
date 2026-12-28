@@ -1,0 +1,11 @@
+Package: kestrel-os-integration
+Version: 1.0.0
+Section: misc
+Priority: optional
+Architecture: arm64
+Maintainer: Kestrel Linux Project <dev@kestrel-linux.local>
+Depends: dbus, python3, python3-dbus, python3-gi, libkf6config-bin
+Description: Upgrade-safe XDG vendor defaults & Android hardware bridges for Kestrel OS
+ Provides /etc/xdg/kestrel cascade defaults, /etc/profile.d/90-kestrel.sh, and
+ native Linux/KDE hardware integration without overwriting user configs or breaking
+ upstream Debian/KDE Plasma apt upgrades.
