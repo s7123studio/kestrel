@@ -611,6 +611,7 @@ fun KestrelAboutOverlay(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
+    var reporting by remember { mutableStateOf(false) }
     var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
     var downloadProgress by remember { mutableFloatStateOf(-1f) }
 
@@ -774,14 +775,20 @@ fun KestrelAboutOverlay(
                         modifier = Modifier.weight(1f),
                     )
                     TactileActionButton(
-                        label = "上报兼容情况",
+                        label = if (reporting) "上报中..." else "上报兼容情况",
                         primary = true,
                         onClick = {
+                            if (reporting) return@TactileActionButton
+                            reporting = true
                             scope.launch {
-                                val preview = dev.kestrel.linux.system.KestrelCompatReporter.buildPreview(ctx, doctorReport)
-                                val (ok, msg) = dev.kestrel.linux.system.KestrelCompatReporter.submit(preview)
-                                if (ok) KestrelApp.instance.prefs.compatReportPrompted = true
-                                onToast(msg)
+                                try {
+                                    val preview = dev.kestrel.linux.system.KestrelCompatReporter.buildPreview(ctx, doctorReport)
+                                    val (ok, msg) = dev.kestrel.linux.system.KestrelCompatReporter.submit(preview)
+                                    if (ok) KestrelApp.instance.prefs.compatReportPrompted = true
+                                    onToast(msg)
+                                } finally {
+                                    reporting = false
+                                }
                             }
                         },
                         modifier = Modifier.weight(1f),
