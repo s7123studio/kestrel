@@ -1,3 +1,5 @@
+#![allow(clippy::type_complexity, clippy::while_let_loop)]
+
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;

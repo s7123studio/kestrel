@@ -1,3 +1,5 @@
+#![allow(clippy::needless_range_loop)]
+
 use bitflags::bitflags;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
@@ -169,9 +171,7 @@ impl GridState {
     }
 
     fn mark_all_dirty(&mut self) {
-        for d in &mut self.dirty_rows {
-            *d = true;
-        }
+        self.dirty_rows.fill(true);
     }
 
     fn scroll_region_up(&mut self, top: usize, bottom: usize, count: usize) {
@@ -611,19 +611,17 @@ impl Perform for GridState {
                 for &mode in &flat {
                     match mode {
                         25 => self.cursor_visible = true,
-                        1049 | 47 | 1047 => {
-                            if !self.alt_screen {
-                                self.alt_saved_col = self.cursor_col;
-                                self.alt_saved_row = self.cursor_row;
-                                self.alt_screen = true;
-                                self.alt_grid = vec![vec![Cell::default(); self.cols]; self.rows];
-                                self.scroll_top = 0;
-                                self.scroll_bottom = self.rows - 1;
-                                self.cursor_col = 0;
-                                self.cursor_row = 0;
-                                self.wrap_pending = false;
-                                self.mark_all_dirty();
-                            }
+                        1049 | 47 | 1047 if !self.alt_screen => {
+                            self.alt_saved_col = self.cursor_col;
+                            self.alt_saved_row = self.cursor_row;
+                            self.alt_screen = true;
+                            self.alt_grid = vec![vec![Cell::default(); self.cols]; self.rows];
+                            self.scroll_top = 0;
+                            self.scroll_bottom = self.rows - 1;
+                            self.cursor_col = 0;
+                            self.cursor_row = 0;
+                            self.wrap_pending = false;
+                            self.mark_all_dirty();
                         }
                         _ => {}
                     }
@@ -633,16 +631,14 @@ impl Perform for GridState {
                 for &mode in &flat {
                     match mode {
                         25 => self.cursor_visible = false,
-                        1049 | 47 | 1047 => {
-                            if self.alt_screen {
-                                self.alt_screen = false;
-                                self.cursor_col = self.alt_saved_col.min(self.cols - 1);
-                                self.cursor_row = self.alt_saved_row.min(self.rows - 1);
-                                self.scroll_top = 0;
-                                self.scroll_bottom = self.rows - 1;
-                                self.wrap_pending = false;
-                                self.mark_all_dirty();
-                            }
+                        1049 | 47 | 1047 if self.alt_screen => {
+                            self.alt_screen = false;
+                            self.cursor_col = self.alt_saved_col.min(self.cols - 1);
+                            self.cursor_row = self.alt_saved_row.min(self.rows - 1);
+                            self.scroll_top = 0;
+                            self.scroll_bottom = self.rows - 1;
+                            self.wrap_pending = false;
+                            self.mark_all_dirty();
                         }
                         _ => {}
                     }
@@ -824,9 +820,7 @@ impl TerminalEngine {
             .enumerate()
             .filter_map(|(i, &d)| if d { Some(i) } else { None })
             .collect();
-        for d in &mut self.state.dirty_rows {
-            *d = false;
-        }
+        self.state.dirty_rows.fill(false);
         let lines = self
             .state
             .active_grid()

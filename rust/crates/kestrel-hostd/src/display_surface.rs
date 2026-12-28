@@ -94,7 +94,7 @@ pub fn parse_shm_header(header: &[u8]) -> Option<ShmFbLayout> {
     };
     let header_size = be(0) as usize;
     let file_version = be(4);
-    if file_version != 7 || header_size < 100 || header_size > 1024 {
+    if file_version != 7 || !(100..=1024).contains(&header_size) {
         return None;
     }
     let width = be(16);

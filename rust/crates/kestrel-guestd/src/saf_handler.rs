@@ -103,6 +103,7 @@ pub fn handle_saf_request(root: &Path, req: &SafRequest) -> SafResponse {
         },
         "write" => match fs::OpenOptions::new()
             .create(true)
+            .truncate(true)
             .write(true)
             .open(&target)
         {
