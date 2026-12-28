@@ -16,6 +16,7 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
@@ -121,8 +122,9 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             KestrelTheme {
-                var selectedTab by remember {
-                    mutableIntStateOf(if (initialShortcutAction == "dev.kestrel.linux.action.SHORTCUT_TERMINAL") 1 else 0)
+                var selectedTab by remember { mutableIntStateOf(0) }
+                var showFullScreenTerminal by remember {
+                    mutableStateOf(initialShortcutAction == "dev.kestrel.linux.action.SHORTCUT_TERMINAL")
                 }
                 var liveMetrics by remember { mutableStateOf<LiveSystemMetrics?>(null) }
                 var desktopPreview by remember { mutableStateOf<Bitmap?>(null) }
@@ -156,11 +158,12 @@ class MainActivity : ComponentActivity() {
                 val performanceProfile by containerRuntime.performanceProfile.collectAsState()
                 val proxyEnabled by containerRuntime.proxyEnabled.collectAsState()
                 val proxyEndpoint by containerRuntime.proxyEndpoint.collectAsState()
+                val sshdRunning by containerRuntime.sshdRunning.collectAsState()
 
                 // Live telemetry, listening ports & real Plasma 6 framebuffer thumbnail sampler
                 LaunchedEffect(selectedTab, runMode) {
                     while (true) {
-                        if (selectedTab == 0 || selectedTab == 3) {
+                        if (selectedTab == 0 || selectedTab == 2) {
                             liveMetrics = withContext(Dispatchers.IO) {
                                 KestrelNativeBridge.collectLiveMetrics(runMode == ServiceRunMode.HEADLESS_SERVER)
                             }
@@ -186,17 +189,20 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // Auto-boot Debian 13 PTY on entering Terminal tab
-                LaunchedEffect(selectedTab) {
-                    if (selectedTab == 1 && bootState == ContainerBootState.IDLE) {
+                // Auto-boot Debian 13 PTY on opening Full-Screen Terminal
+                LaunchedEffect(showFullScreenTerminal) {
+                    if (showFullScreenTerminal && bootState == ContainerBootState.IDLE) {
                         KestrelEngineService.dispatch(this@MainActivity, KestrelEngineService.ACTION_START_DESKTOP)
                         containerRuntime.bootAndAttachShell()
                     }
                 }
 
+                BackHandler(enabled = showFullScreenTerminal) {
+                    showFullScreenTerminal = false
+                }
+
                 val dockItems = listOf(
                     DockDestination(stringResource(R.string.nav_workstation), R.drawable.ic_nav_cockpit),
-                    DockDestination(stringResource(R.string.nav_terminal), R.drawable.ic_nav_terminal),
                     DockDestination(stringResource(R.string.nav_doctor), R.drawable.ic_nav_doctor),
                     DockDestination(stringResource(R.string.nav_power_usb), R.drawable.ic_nav_telemetry),
                 )
@@ -223,7 +229,7 @@ class MainActivity : ComponentActivity() {
                             "首次初始化桌面环境，正在后台准备中...",
                             Toast.LENGTH_LONG,
                         ).show()
-                        selectedTab = 1
+                        showFullScreenTerminal = true
                         containerRuntime.launchOrInstallDesktop(desktopW, desktopH, scale = desktopScale) {
                             DesktopActivity.launchOnDisplay(this@MainActivity, targetDisplay)
                         }
@@ -266,6 +272,7 @@ class MainActivity : ComponentActivity() {
                                 externalDisplayCount = extDisplays.size,
                                 snapshots = snapshots,
                                 listeningPorts = listeningPorts,
+                                sshdRunning = sshdRunning,
                                 lanIp = lanIp,
                                 performanceProfile = performanceProfile,
                                 proxyEnabled = proxyEnabled,
@@ -274,7 +281,7 @@ class MainActivity : ComponentActivity() {
                                 onEnterTerminal = {
                                     KestrelEngineService.dispatch(this@MainActivity, KestrelEngineService.ACTION_START_DESKTOP)
                                     if (bootState == ContainerBootState.IDLE) containerRuntime.bootAndAttachShell()
-                                    selectedTab = 1
+                                    showFullScreenTerminal = true
                                 },
                                 onLaunchExternalDesktop = launchDesktopAction,
                                 onStartHeadless = {
@@ -302,9 +309,14 @@ class MainActivity : ComponentActivity() {
                                     containerRuntime.applyNetworkProxy(enabled, ep)
                                     Toast.makeText(
                                         this@MainActivity,
-                                        if (enabled) "已同步代理 $ep 至 Debian 与 Firefox" else "已切回直连模式",
+                                        if (enabled) "已同步代理 $ep 至 Debian 与 Chromium" else "已切回直连模式",
                                         Toast.LENGTH_SHORT,
                                     ).show()
+                                },
+                                onToggleSshd = { enabled ->
+                                    containerRuntime.setSshServerEnabled(enabled) { msg ->
+                                        runOnUiThread { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show() }
+                                    }
                                 },
                                 onCreateSnapshot = {
                                     val tag = "snap_${System.currentTimeMillis() / 1000}"
@@ -341,40 +353,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenSettings = { showSettingsDialog = true },
                             )
 
-                            1 -> ImmersiveTerminalScreen(
-                                bootState = bootState,
-                                statusBanner = statusBanner,
-                                renderFrame = renderFrame,
-                                tabs = tabs,
-                                activeTabId = activeTabId,
-                                scrollOffset = scrollOffset,
-                                onBackToCockpit = { selectedTab = 0 },
-                                onBootOrRestart = {
-                                    KestrelEngineService.dispatch(this@MainActivity, KestrelEngineService.ACTION_START_DESKTOP)
-                                    containerRuntime.bootAndAttachShell()
-                                },
-                                onCreateTab = { containerRuntime.createNewTab() },
-                                onSwitchTab = { containerRuntime.switchTab(it) },
-                                onCloseTab = { containerRuntime.closeTab(it) },
-                                onScrollLines = { containerRuntime.scrollTerminal(it) },
-                                onResetScroll = { containerRuntime.resetTerminalScroll() },
-                                onPasteClipboard = {
-                                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                    val txt = cm?.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()
-                                    if (!txt.isNullOrEmpty()) {
-                                        containerRuntime.sendRawBytes(txt.toByteArray(Charsets.UTF_8))
-                                    }
-                                },
-                                onCopyScreenText = { txt -> copyToClipboard("终端输出", txt) },
-                                onOpenUrl = { url ->
-                                    runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                                        .onFailure { Toast.makeText(this@MainActivity, "无法打开链接: $url", Toast.LENGTH_SHORT).show() }
-                                },
-                                onResizeGrid = { cols, rows -> containerRuntime.resizeTerminal(cols, rows) },
-                                onSendRawBytes = { bytes -> containerRuntime.sendRawBytes(bytes) },
-                            )
-
-                            2 -> DoctorScreen(
+                            1 -> DoctorScreen(
                                 report = doctorReport,
                                 hasShizuku = hasShizuku,
                                 onRefreshDoctor = {
@@ -389,7 +368,7 @@ class MainActivity : ComponentActivity() {
                                 onApplyFix = { action -> handleDoctorFix(action) },
                             )
 
-                            3 -> TelemetryAndUsbScreen(
+                            2 -> TelemetryAndUsbScreen(
                                 liveMetrics = liveMetrics,
                                 usbDevices = usbBridgeManager.listDevices(guestHasVhciHcd = false),
                                 chargeLimitEnabled = chargeLimitEnabled,
@@ -408,15 +387,49 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // Morphing Obsidian Glass Dock (hidden inside Full-Screen Terminal)
-                    if (selectedTab != 1) {
-                        MorphingGlassDock(
-                            items = dockItems,
-                            selectedIndex = selectedTab,
-                            onSelect = { selectedTab = it },
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .navigationBarsPadding(),
+                    // Consistent 3-Tab Morphing Obsidian Glass Dock (always visible on main pages)
+                    MorphingGlassDock(
+                        items = dockItems,
+                        selectedIndex = selectedTab,
+                        onSelect = { selectedTab = it },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding(),
+                    )
+
+                    // Dedicated Full-Screen Terminal Workspace (independent of bottom nav!)
+                    if (showFullScreenTerminal) {
+                        ImmersiveTerminalScreen(
+                            bootState = bootState,
+                            statusBanner = statusBanner,
+                            renderFrame = renderFrame,
+                            tabs = tabs,
+                            activeTabId = activeTabId,
+                            scrollOffset = scrollOffset,
+                            onBackToCockpit = { showFullScreenTerminal = false },
+                            onBootOrRestart = {
+                                KestrelEngineService.dispatch(this@MainActivity, KestrelEngineService.ACTION_START_DESKTOP)
+                                containerRuntime.bootAndAttachShell()
+                            },
+                            onCreateTab = { containerRuntime.createNewTab() },
+                            onSwitchTab = { containerRuntime.switchTab(it) },
+                            onCloseTab = { containerRuntime.closeTab(it) },
+                            onScrollLines = { containerRuntime.scrollTerminal(it) },
+                            onResetScroll = { containerRuntime.resetTerminalScroll() },
+                            onPasteClipboard = {
+                                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                val txt = cm?.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()
+                                if (!txt.isNullOrEmpty()) {
+                                    containerRuntime.sendRawBytes(txt.toByteArray(Charsets.UTF_8))
+                                }
+                            },
+                            onCopyScreenText = { txt -> copyToClipboard("终端输出", txt) },
+                            onOpenUrl = { url ->
+                                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                                    .onFailure { Toast.makeText(this@MainActivity, "无法打开链接: $url", Toast.LENGTH_SHORT).show() }
+                            },
+                            onResizeGrid = { cols, rows -> containerRuntime.resizeTerminal(cols, rows) },
+                            onSendRawBytes = { bytes -> containerRuntime.sendRawBytes(bytes) },
                         )
                     }
 
@@ -452,6 +465,7 @@ class MainActivity : ComponentActivity() {
                     if (showSettingsDialog) {
                         KestrelSettingsDialog(
                             lanIp = lanIp,
+                            sshdActive = sshdRunning || listeningPorts.contains(2222),
                             onDismiss = { showSettingsDialog = false },
                             onRequestBatteryWhitelist = { handleDoctorFix("request_ignore_battery_opt") },
                             onRequestStorageMount = { requestManageExternalStorage() },
@@ -527,7 +541,7 @@ class MainActivity : ComponentActivity() {
                                     val actions = listOf(
                                         "进入 Plasma 6 桌面" to { launchDesktopAction() },
                                         "新建终端标签页" to {
-                                            selectedTab = 1
+                                            showFullScreenTerminal = true
                                             if (tabs.isEmpty()) containerRuntime.bootAndAttachShell() else containerRuntime.createNewTab()
                                         },
                                         "无损截屏桌面到相册" to {

@@ -76,6 +76,7 @@ fun CockpitScreen(
     externalDisplayCount: Int,
     snapshots: List<SnapshotItem>,
     listeningPorts: List<Int>,
+    sshdRunning: Boolean,
     lanIp: String,
     performanceProfile: PerformanceProfile,
     proxyEnabled: Boolean,
@@ -88,6 +89,7 @@ fun CockpitScreen(
     onStop: () -> Unit,
     onSelectPerformanceProfile: (PerformanceProfile) -> Unit,
     onApplyProxy: (Boolean, String) -> Unit,
+    onToggleSshd: (Boolean) -> Unit,
     onCreateSnapshot: () -> Unit,
     onRollbackSnapshot: (String) -> Unit,
     onFactoryResetKeepHome: () -> Unit,
@@ -346,11 +348,12 @@ fun CockpitScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                val sshActive = sshdRunning || listeningPorts.contains(2222)
                 CockpitQuickTile(
                     title = "远程 SSH",
-                    status = if (listeningPorts.isNotEmpty()) "${listeningPorts.size} 端口 · $lanIp" else lanIp,
+                    status = if (sshActive) "2222 运行中 · $lanIp" else "未开启 · 点击启用",
                     iconRes = R.drawable.ic_row_ssh,
-                    accentColor = if (listeningPorts.isNotEmpty()) KestrelColors.Mint else null,
+                    accentColor = if (sshActive) KestrelColors.Mint else null,
                     onClick = { showPortsDialog = true },
                     modifier = Modifier.weight(1f),
                 )
@@ -473,27 +476,60 @@ fun CockpitScreen(
         Spacer(modifier = Modifier.height(108.dp))
     }
 
-    // Modal 1: LAN Ports & Remote-SSH QR Dialog
+    // Modal 1: LAN Ports & Real Live OpenSSH Control Dialog
     if (showPortsDialog) {
+        val sshActive = sshdRunning || listeningPorts.contains(2222)
         val sshCmd = "ssh root@$lanIp -p 2222"
         AlertDialog(
             onDismissRequest = { showPortsDialog = false },
             containerColor = Color(0xFF0E1015),
-            title = { Text("局域网端口与 Remote-SSH", color = KestrelColors.Titanium, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            title = { Text("远程 SSH 与监听端口", color = KestrelColors.Titanium, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
             text = {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    LanEndpointMatrixCanvas(payload = sshCmd)
-                    Text(sshCmd, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, color = KestrelColors.Mint)
-                    if (listeningPorts.isEmpty()) {
-                        Text("当前未检测到外部监听端口（可在终端运行 sshd 或 python3 -m http.server 8080）", fontSize = 11.5.sp, color = KestrelColors.Muted)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF141821))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("OpenSSH 服务 (端口 2222)", fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = KestrelColors.Titanium)
+                            Text(
+                                text = if (sshActive) "正在监听 · 默认密码 kestrel" else "当前未开启监听",
+                                fontSize = 11.5.sp,
+                                color = if (sshActive) KestrelColors.Mint else KestrelColors.Muted,
+                            )
+                        }
+                        Switch(
+                            checked = sshActive,
+                            onCheckedChange = { onToggleSshd(it) },
+                            colors = SwitchDefaults.colors(checkedTrackColor = KestrelColors.Vermilion),
+                        )
+                    }
+
+                    if (sshActive) {
+                        LanEndpointMatrixCanvas(payload = sshCmd)
+                        Text(sshCmd, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, color = KestrelColors.Mint)
                     } else {
+                        Text(
+                            text = "打开上方开关后，系统将在 Debian 中启动真实 OpenSSH 监听端口 2222，届时可扫码或复制命令直连。",
+                            fontSize = 12.sp,
+                            color = KestrelColors.Steel,
+                            lineHeight = 18.sp,
+                        )
+                    }
+
+                    if (listeningPorts.isNotEmpty()) {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                             listeningPorts.forEach { port ->
-                                val url = "http://$lanIp:$port"
+                                val url = if (port == 2222) sshCmd else "http://$lanIp:$port"
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -512,8 +548,14 @@ fun CockpitScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { onCopyText("SSH 命令", sshCmd); showPortsDialog = false }) {
-                    Text("复制 SSH 命令", color = KestrelColors.Vermilion)
+                if (sshActive) {
+                    TextButton(onClick = { onCopyText("SSH 命令", sshCmd); showPortsDialog = false }) {
+                        Text("复制 SSH 命令", color = KestrelColors.Vermilion)
+                    }
+                } else {
+                    TextButton(onClick = { onToggleSshd(true) }) {
+                        Text("立即开启 SSH", color = KestrelColors.Vermilion)
+                    }
                 }
             },
             dismissButton = {

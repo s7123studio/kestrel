@@ -92,11 +92,15 @@ class KestrelContainerRuntime(
     private val _proxyEndpoint = MutableStateFlow("127.0.0.1:10808")
     val proxyEndpoint: StateFlow<String> = _proxyEndpoint.asStateFlow()
 
+    private val _sshdRunning = MutableStateFlow(false)
+    val sshdRunning: StateFlow<Boolean> = _sshdRunning.asStateFlow()
+
     private var nextTabId = 1
 
     private val termLock = Any()
     private var guestdProcess: Process? = null
     private var desktopProotProcess: Process? = null
+    private var sshdProotProcess: Process? = null
     private var ptySessionId: Int = -1
     private var termHandle: Long = 0L
     private var readerJob: Job? = null
@@ -1919,20 +1923,94 @@ class KestrelContainerRuntime(
         }
     }
 
-    /** Start or stop unprivileged OpenSSH server on port 2222 inside Debian. */
+    /** Start or stop real unprivileged OpenSSH server on port 2222 via dedicated background PRoot process (independent of PTY). */
     fun setSshServerEnabled(enabled: Boolean, onDone: (String) -> Unit) {
-        if (enabled) {
-            sendCommand(
-                "mkdir -p /run/sshd /home/.ssh && chmod 700 /home/.ssh && " +
-                    "[ -f /etc/ssh/ssh_host_ed25519_key ] || ssh-keygen -A && " +
-                    "pkill -f 'sshd.*2222' 2>/dev/null || true; " +
-                    "/usr/sbin/sshd -p 2222 -o PermitRootLogin=yes -o PasswordAuthentication=yes -o PidFile=/run/sshd/kestrel.pid && " +
-                    "echo '[Kestrel] SSHD 已在端口 2222 启动'",
+        scope.launch(Dispatchers.IO) {
+            if (!enabled) {
+                runCatching { sshdProotProcess?.destroyForcibly() }
+                sshdProotProcess = null
+                val pidFile = File(rootfsDir, "run/sshd/kestrel.pid")
+                runCatching {
+                    pidFile.readText().trim().toIntOrNull()?.let { if (it > 1) android.os.Process.killProcess(it) }
+                    pidFile.delete()
+                }
+                _sshdRunning.value = false
+                runCatching { dev.kestrel.linux.KestrelApp.instance.prefs.sshdEnabled = false }
+                onDone("已停止端口 2222 的 OpenSSH 服务")
+                return@launch
+            }
+
+            if (!File(rootfsDir, "usr/sbin/sshd").exists()) {
+                _sshdRunning.value = false
+                runCatching { dev.kestrel.linux.KestrelApp.instance.prefs.sshdEnabled = false }
+                onDone("Debian 内尚未安装 openssh-server，请先进入一次桌面或终端安装")
+                return@launch
+            }
+
+            runCatching { sshdProotProcess?.destroyForcibly() }
+            sshdProotProcess = null
+            tmpDir.mkdirs()
+            homeDir.mkdirs()
+
+            val prootBin = nativeBin("libproot.so")
+            val loaderPath = nativeBin("libproot_loader.so")
+            val argList = mutableListOf(
+                prootBin.absolutePath,
+                "--link2symlink",
+                "-0",
+                "-r", rootfsDir.absolutePath,
+                "-b", "/dev",
+                "-b", "/proc",
+                "-b", "/sys",
+                "-b", "/system",
+                "-b", "/apex",
+                "-b", "${homeDir.absolutePath}:/home",
             )
-            onDone("正在端口 2222 启动 OpenSSH 服务...")
-        } else {
-            sendCommand("pkill -f 'sshd.*2222' 2>/dev/null || true; echo '[Kestrel] SSHD 已停止'")
-            onDone("已停止端口 2222 的 OpenSSH 服务")
+            if (File("/linkerconfig").exists()) {
+                argList.add("-b")
+                argList.add("/linkerconfig")
+            }
+            val sshCmd = "mkdir -p /run/sshd /home/.ssh && chmod 700 /home/.ssh && " +
+                "[ -f /etc/ssh/ssh_host_ed25519_key ] || /usr/bin/ssh-keygen -t ed25519 -f /etc/ssh/ssh_host_ed25519_key -N '' >/dev/null 2>&1; " +
+                "echo 'root:kestrel' | /usr/sbin/chpasswd 2>/dev/null || true; " +
+                "exec /usr/sbin/sshd -D -p 2222 -h /etc/ssh/ssh_host_ed25519_key " +
+                "-o PermitRootLogin=yes -o PasswordAuthentication=yes -o UsePAM=no -o StrictModes=no -o PidFile=/run/sshd/kestrel.pid"
+            argList.addAll(listOf("-w", "/home", "/bin/bash", "-c", sshCmd))
+
+            val proc = runCatching {
+                ProcessBuilder(argList).apply {
+                    environment().apply {
+                        put("HOME", "/home")
+                        put("USER", "root")
+                        put("LANG", "C.UTF-8")
+                        put("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+                        put("LD_LIBRARY_PATH", context.applicationInfo.nativeLibraryDir)
+                        put("PROOT_TMP_DIR", tmpDir.absolutePath)
+                        put("PROOT_NO_SECCOMP", "1")
+                        if (loaderPath.exists()) put("PROOT_LOADER", loaderPath.absolutePath)
+                    }
+                    redirectErrorStream(true)
+                }.start()
+            }.getOrNull()
+
+            sshdProotProcess = proc
+            var listening = false
+            repeat(18) {
+                if (KestrelNativeBridge.listListeningPorts().contains(2222)) {
+                    listening = true
+                    return@repeat
+                }
+                kotlinx.coroutines.delay(150)
+            }
+            _sshdRunning.value = listening
+            runCatching { dev.kestrel.linux.KestrelApp.instance.prefs.sshdEnabled = listening }
+            if (listening) {
+                onDone("OpenSSH 已在端口 2222 启动（默认密码 kestrel，支持公钥免密）")
+            } else {
+                runCatching { proc?.destroyForcibly() }
+                sshdProotProcess = null
+                onDone("OpenSSH 启动失败，请检查端口 2222 是否被占用")
+            }
         }
     }
 

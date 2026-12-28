@@ -304,6 +304,7 @@ fun GarconAppDrawerDialog(
 @Composable
 fun KestrelSettingsDialog(
     lanIp: String,
+    sshdActive: Boolean = false,
     onDismiss: () -> Unit,
     onRequestBatteryWhitelist: () -> Unit,
     onRequestStorageMount: () -> Unit,
@@ -323,7 +324,7 @@ fun KestrelSettingsDialog(
     var avoidCutout by remember { mutableStateOf(prefs.avoidCutout) }
     var sensitivity by remember { mutableFloatStateOf(prefs.touchpadSensitivity) }
     var selectedMirror by remember { mutableStateOf(prefs.aptMirror) }
-    var sshdOn by remember { mutableStateOf(prefs.sshdEnabled) }
+    var sshdOn by remember(sshdActive) { mutableStateOf(sshdActive) }
     var pubKeyInput by remember { mutableStateOf("") }
     var storageText by remember { mutableStateOf("正在计算空间...") }
 
@@ -439,7 +440,12 @@ fun KestrelSettingsDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("局域网 OpenSSH 服务 (2222)", fontSize = 13.5.sp, color = KestrelColors.Titanium)
-                        Text("ssh root@$lanIp -p 2222", fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Mint)
+                        Text(
+                            text = if (sshdOn) "ssh root@$lanIp -p 2222 · 密码 kestrel" else "当前未开启监听",
+                            fontSize = 11.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = if (sshdOn) KestrelColors.Mint else KestrelColors.Muted,
+                        )
                     }
                     Switch(
                         checked = sshdOn,
