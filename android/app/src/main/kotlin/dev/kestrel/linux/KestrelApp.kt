@@ -10,6 +10,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
 import dev.kestrel.linux.runtime.KestrelContainerRuntime
+import dev.kestrel.linux.runtime.PerformanceProfile
 import dev.kestrel.linux.system.KestrelHostEventBridge
 import dev.kestrel.linux.system.KestrelPreferences
 import kotlinx.coroutines.CoroutineScope
@@ -112,8 +113,14 @@ class KestrelApp : Application() {
         }.getOrDefault("127.0.0.1")
 
         val tz = TimeZone.getDefault().id
+        val powerProfile = when (if (::containerRuntime.isInitialized) containerRuntime.performanceProfile.value else PerformanceProfile.BALANCED) {
+            PerformanceProfile.ECO -> "power-saver"
+            PerformanceProfile.BOOST -> "performance"
+            PerformanceProfile.BALANCED -> "balanced"
+        }
+        val brightPct = ((KestrelHostEventBridge.requestedScreenBrightness.value ?: 0.78f) * 100f).toInt().coerceIn(5, 100)
         val runDir = File(filesDir, "kestrel-runtime/run").apply { mkdirs() }
-        val json = """{"battery_pct":$pct,"charging":$plugged,"full":$isFull,"battery_temp_c":$tempC,"voltage_mv":$voltageMv,"net_type":"$netType","lan_ip":"$lanIp","timezone":"$tz","updated_ms":${System.currentTimeMillis()}}"""
+        val json = """{"battery_pct":$pct,"charging":$plugged,"full":$isFull,"battery_temp_c":$tempC,"voltage_mv":$voltageMv,"net_type":"$netType","lan_ip":"$lanIp","timezone":"$tz","power_profile":"$powerProfile","brightness_pct":$brightPct,"updated_ms":${System.currentTimeMillis()}}"""
         File(runDir, "host_status.json").writeText(json)
 
         // Populate virtual Linux sysfs directory bound into `/sys/class/power_supply/BAT0`

@@ -224,7 +224,11 @@ class KestrelContainerRuntime(
     }
 
     fun setPerformanceProfile(profile: PerformanceProfile) {
+        if (_performanceProfile.value == profile) return
         _performanceProfile.value = profile
+        scope.launch(Dispatchers.IO) {
+            runCatching { dev.kestrel.linux.KestrelApp.instance.writeHostStatusJson() }
+        }
     }
 
     fun scrollTerminal(deltaLines: Int) {
@@ -968,14 +972,73 @@ class KestrelContainerRuntime(
                             p = self._props()
                             self.PropertiesChanged("org.freedesktop.NetworkManager", dbus.Dictionary({"State": p["State"], "Connectivity": p["Connectivity"], "ActiveConnections": p["ActiveConnections"], "PrimaryConnection": p["PrimaryConnection"]}, signature="sv"), dbus.Array([], signature="s"))
 
+                class KestrelPowerProfiles(dbus.service.Object):
+                    def __init__(self, bus, path, iface_name):
+                        super().__init__(bus, path)
+                        self.iface_name = iface_name
+                        self.active = read_status().get("power_profile", "balanced")
+                    def _profiles(self):
+                        return dbus.Array([
+                            dbus.Dictionary({"Profile": dbus.String("power-saver"), "Driver": dbus.String("kestrel-android")}, signature="sv"),
+                            dbus.Dictionary({"Profile": dbus.String("balanced"), "Driver": dbus.String("kestrel-android")}, signature="sv"),
+                            dbus.Dictionary({"Profile": dbus.String("performance"), "Driver": dbus.String("kestrel-android")}, signature="sv"),
+                        ], signature="a{sv}")
+                    def _props(self):
+                        return {
+                            "ActiveProfile": dbus.String(self.active),
+                            "PerformanceInhibited": dbus.String(""),
+                            "PerformanceDegraded": dbus.String(""),
+                            "Profiles": self._profiles(),
+                            "Actions": dbus.Array([], signature="s"),
+                            "ActiveProfileHolds": dbus.Array([], signature="a{sv}"),
+                            "Version": dbus.String("0.21"),
+                        }
+                    @dbus.service.method("org.freedesktop.UPower.PowerProfiles", in_signature="sss", out_signature="u")
+                    def HoldProfile(self, profile, reason, app_id):
+                        return dbus.UInt32(1)
+                    @dbus.service.method("org.freedesktop.UPower.PowerProfiles", in_signature="u", out_signature="")
+                    def ReleaseProfile(self, cookie):
+                        pass
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
+                    def Get(self, iface, prop):
+                        return self._props().get(prop, dbus.String(""))
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
+                    def GetAll(self, iface):
+                        return dbus.Dictionary(self._props(), signature="sv")
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ssv", out_signature="")
+                    def Set(self, iface, prop, val):
+                        if prop == "ActiveProfile":
+                            v = str(val)
+                            if v in ("power-saver", "balanced", "performance") and v != self.active:
+                                self.active = v
+                                try:
+                                    import socket
+                                    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                                    s.sendto(f"POWER_PROFILE {v}".encode("ascii"), ("127.0.0.1", 47294))
+                                except Exception:
+                                    pass
+                                self.PropertiesChanged(self.iface_name, dbus.Dictionary({"ActiveProfile": dbus.String(v)}, signature="sv"), dbus.Array([], signature="s"))
+                    @dbus.service.signal("org.freedesktop.DBus.Properties", signature="sa{sv}as")
+                    def PropertiesChanged(self, iface, changed, invalidated):
+                        pass
+                    def refresh(self):
+                        nxt = read_status().get("power_profile", "balanced")
+                        if nxt in ("power-saver", "balanced", "performance") and nxt != self.active:
+                            self.active = nxt
+                            self.PropertiesChanged(self.iface_name, dbus.Dictionary({"ActiveProfile": dbus.String(nxt)}, signature="sv"), dbus.Array([], signature="s"))
+
                 dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
                 bus = dbus.SystemBus()
                 _up_name = dbus.service.BusName("org.freedesktop.UPower", bus)
+                _pp_name = dbus.service.BusName("org.freedesktop.UPower.PowerProfiles", bus)
+                _pp_old = dbus.service.BusName("net.hadess.PowerProfiles", bus)
                 _nm_name = dbus.service.BusName("org.freedesktop.NetworkManager", bus)
                 bat = KestrelBattery(bus, "/org/freedesktop/UPower/devices/battery_BAT0")
                 ac = KestrelLinePower(bus, "/org/freedesktop/UPower/devices/line_power_AC")
                 disp = KestrelBattery(bus, "/org/freedesktop/UPower/devices/DisplayDevice")
                 up = KestrelUPower(bus, "/org/freedesktop/UPower/devices/battery_BAT0", "/org/freedesktop/UPower/devices/line_power_AC", "/org/freedesktop/UPower/devices/DisplayDevice")
+                pp1 = KestrelPowerProfiles(bus, "/org/freedesktop/UPower/PowerProfiles", "org.freedesktop.UPower.PowerProfiles")
+                pp2 = KestrelPowerProfiles(bus, "/net/hadess/PowerProfiles", "net.hadess.PowerProfiles")
                 _ap = KestrelNMAccessPoint(bus)
                 nm_dev = KestrelNMDevice(bus)
                 _nm_ac = KestrelNMActiveConn(bus)
@@ -987,10 +1050,133 @@ class KestrelContainerRuntime(
                     ac.refresh()
                     disp.refresh()
                     up.refresh()
+                    pp1.refresh()
+                    pp2.refresh()
                     nm_dev.refresh()
                     nm.refresh()
                     return True
-                GLib.timeout_add_seconds(5, tick)
+                GLib.timeout_add_seconds(2, tick)
+                GLib.MainLoop().run()
+                """.trimIndent() + "\n",
+            )
+            setExecutable(true, false)
+        }
+        // Native Session D-Bus Brightness Service: exposes Android phone display -> KDE Plasma 6.3 org.kde.ScreenBrightness
+        File(usrLocalBin, "kestrel-brightness-dbus").apply {
+            writeText(
+                """
+                #!/usr/bin/env python3
+                import json, socket
+                try:
+                    import dbus, dbus.service, dbus.mainloop.glib
+                    from gi.repository import GLib
+                except Exception:
+                    raise SystemExit(0)
+
+                STATUS_PATH = "/run/kestrel/host/host_status.json"
+                def read_bright():
+                    try:
+                        with open(STATUS_PATH, "r") as f:
+                            return int(json.load(f).get("brightness_pct", 78))
+                    except Exception:
+                        return 78
+
+                def send_bright(val):
+                    try:
+                        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                        s.sendto(f"BRIGHTNESS {val}".encode("ascii"), ("127.0.0.1", 47294))
+                    except Exception:
+                        pass
+
+                class KestrelScreenBrightness(dbus.service.Object):
+                    def __init__(self, bus):
+                        super().__init__(bus, "/org/kde/ScreenBrightness")
+                        self.disp = None
+                    @dbus.service.method("org.kde.ScreenBrightness", in_signature="du", out_signature="")
+                    def AdjustBrightnessRatio(self, delta, flags):
+                        if self.disp:
+                            self.disp.set_level(int(round(self.disp.level + delta * 100)))
+                    @dbus.service.method("org.kde.ScreenBrightness", in_signature="dus", out_signature="")
+                    def AdjustBrightnessRatioWithContext(self, delta, flags, ctx):
+                        self.AdjustBrightnessRatio(delta, flags)
+                    @dbus.service.method("org.kde.ScreenBrightness", in_signature="uu", out_signature="")
+                    def AdjustBrightnessStep(self, step_action, flags):
+                        if self.disp:
+                            step = 5 if step_action in (0, 2) else -5
+                            self.disp.set_level(self.disp.level + step)
+                    @dbus.service.method("org.kde.ScreenBrightness", in_signature="uus", out_signature="")
+                    def AdjustBrightnessStepWithContext(self, step_action, flags, ctx):
+                        self.AdjustBrightnessStep(step_action, flags)
+                    @dbus.service.signal("org.kde.ScreenBrightness", signature="siss")
+                    def BrightnessChanged(self, name, brightness, client, ctx):
+                        pass
+                    @dbus.service.signal("org.kde.ScreenBrightness", signature="sii")
+                    def BrightnessRangeChanged(self, name, max_b, b):
+                        pass
+                    @dbus.service.signal("org.kde.ScreenBrightness", signature="s")
+                    def DisplayAdded(self, name):
+                        pass
+                    @dbus.service.signal("org.kde.ScreenBrightness", signature="s")
+                    def DisplayRemoved(self, name):
+                        pass
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
+                    def Get(self, iface, prop):
+                        if prop == "DisplaysDBusNames":
+                            return dbus.Array([dbus.String("display0")], signature="s")
+                        return dbus.String("")
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
+                    def GetAll(self, iface):
+                        return dbus.Dictionary({"DisplaysDBusNames": dbus.Array([dbus.String("display0")], signature="s")}, signature="sv")
+
+                class KestrelDisplay(dbus.service.Object):
+                    def __init__(self, bus, mgr):
+                        super().__init__(bus, "/org/kde/ScreenBrightness/display0")
+                        self.mgr = mgr
+                        self.level = max(5, min(100, read_bright()))
+                    def _props(self):
+                        return {
+                            "Label": dbus.String("Android 屏幕亮度"),
+                            "IsInternal": dbus.Boolean(True),
+                            "Brightness": dbus.Int32(self.level),
+                            "MaxBrightness": dbus.Int32(100),
+                        }
+                    def set_level(self, val, notify_host=True):
+                        clamped = max(5, min(100, int(val)))
+                        if clamped == self.level:
+                            return
+                        self.level = clamped
+                        if notify_host:
+                            send_bright(clamped)
+                        self.PropertiesChanged("org.kde.ScreenBrightness.Display", dbus.Dictionary({"Brightness": dbus.Int32(clamped)}, signature="sv"), dbus.Array([], signature="s"))
+                        self.mgr.BrightnessChanged("display0", dbus.Int32(clamped), "", "")
+                    @dbus.service.method("org.kde.ScreenBrightness.Display", in_signature="iu", out_signature="")
+                    def SetBrightness(self, brightness, flags):
+                        self.set_level(brightness, notify_host=True)
+                    @dbus.service.method("org.kde.ScreenBrightness.Display", in_signature="ius", out_signature="")
+                    def SetBrightnessWithContext(self, brightness, flags, ctx):
+                        self.set_level(brightness, notify_host=True)
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
+                    def Get(self, iface, prop):
+                        return self._props().get(prop, dbus.Int32(0))
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
+                    def GetAll(self, iface):
+                        return dbus.Dictionary(self._props(), signature="sv")
+                    @dbus.service.signal("org.freedesktop.DBus.Properties", signature="sa{sv}as")
+                    def PropertiesChanged(self, iface, changed, invalidated):
+                        pass
+                    def poll_host(self):
+                        nxt = max(5, min(100, read_bright()))
+                        if nxt != self.level:
+                            self.set_level(nxt, notify_host=False)
+                        return True
+
+                dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+                bus = dbus.SessionBus()
+                _name = dbus.service.BusName("org.kde.ScreenBrightness", bus, allow_replacement=False, replace_existing=False)
+                mgr = KestrelScreenBrightness(bus)
+                disp = KestrelDisplay(bus, mgr)
+                mgr.disp = disp
+                GLib.timeout_add_seconds(2, disp.poll_host)
                 GLib.MainLoop().run()
                 """.trimIndent() + "\n",
             )
@@ -1070,7 +1256,7 @@ class KestrelContainerRuntime(
                 chmod 1777 /tmp/.X11-unix 2>/dev/null || true
                 [ -s /etc/machine-id ] || dbus-uuidgen > /etc/machine-id 2>/dev/null || echo "0123456789abcdef0123456789abcdef" > /etc/machine-id
 
-                for proc in "Xvfb :0" "kwin_wayland" "plasmashell" "kded6" "org_kde_powerdevil" "kestrel-hwbridge-dbus" "kactivitymanagerd" "konsole" "dolphin" "kestrel-xinputd" "dbus-daemon"; do
+                for proc in "Xvfb :0" "kwin_wayland" "plasmashell" "kded6" "org_kde_powerdevil" "kestrel-hwbridge-dbus" "kestrel-brightness-dbus" "kactivitymanagerd" "konsole" "dolphin" "kestrel-xinputd" "dbus-daemon"; do
                   pkill -9 -f "${'$'}proc" 2>/dev/null || true
                 done
                 sleep 0.25
@@ -1237,6 +1423,11 @@ class KestrelContainerRuntime(
                   if command -v kded6 >/dev/null 2>&1; then
                     kded6 >/tmp/kded6.log 2>&1 &
                     echo ${'$'}! >> /run/kestrel/fb/desktop.pids
+                  fi
+                  if [ -x /usr/local/bin/kestrel-brightness-dbus ]; then
+                    /usr/local/bin/kestrel-brightness-dbus >/tmp/brightness_dbus.log 2>&1 &
+                    echo ${'$'}! >> /run/kestrel/fb/desktop.pids
+                    sleep 0.25
                   fi
                   if [ -x /usr/lib/aarch64-linux-gnu/libexec/org_kde_powerdevil ]; then
                     /usr/lib/aarch64-linux-gnu/libexec/org_kde_powerdevil >/tmp/powerdevil.log 2>&1 &

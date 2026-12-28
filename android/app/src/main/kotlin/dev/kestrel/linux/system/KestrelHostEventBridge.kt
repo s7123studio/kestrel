@@ -17,8 +17,10 @@ import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
+import dev.kestrel.linux.KestrelApp
 import dev.kestrel.linux.R
 import dev.kestrel.linux.desktop.DesktopActivity
+import dev.kestrel.linux.runtime.PerformanceProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,6 +57,11 @@ class KestrelHostEventBridge(
 
         private val _requestedScreenBrightness = MutableStateFlow<Float?>(null)
         val requestedScreenBrightness: StateFlow<Float?> = _requestedScreenBrightness.asStateFlow()
+
+        fun setScreenBrightnessPercent(pct: Int) {
+            _requestedScreenBrightness.value = (pct.coerceIn(5, 100) / 100f)
+            runCatching { KestrelApp.instance.writeHostStatusJson() }
+        }
 
         /** Export Android clipboard image (if present) to `/run/kestrel/fb/clip.png` for Wayland `wl-copy`. */
         fun exportAndroidClipboardImageToGuest(context: Context, fbDir: File): Boolean {
@@ -172,7 +179,16 @@ class KestrelHostEventBridge(
                 val pct = parts[1].trim().toFloatOrNull()
                 if (pct != null) {
                     _requestedScreenBrightness.value = (pct / 100f).coerceIn(0.05f, 1.0f)
+                    runCatching { KestrelApp.instance.writeHostStatusJson() }
                 }
+            }
+            "POWER_PROFILE" -> if (parts.size >= 2) {
+                val target = when (parts[1].trim().lowercase()) {
+                    "power-saver", "eco" -> PerformanceProfile.ECO
+                    "performance", "boost" -> PerformanceProfile.BOOST
+                    else -> PerformanceProfile.BALANCED
+                }
+                runCatching { KestrelApp.instance.containerRuntime.setPerformanceProfile(target) }
             }
         }
     }

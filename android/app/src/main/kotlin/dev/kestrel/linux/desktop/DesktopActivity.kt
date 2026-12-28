@@ -8,10 +8,12 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.os.BatteryManager
@@ -45,6 +47,7 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -121,13 +124,19 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
     private lateinit var imeShortcutBar: HorizontalScrollView
     private lateinit var sheetBackdrop: View
     private lateinit var statusText: TextView
-    private lateinit var modeBtn: TextView
+    private lateinit var directSegBtn: TextView
+    private lateinit var trackpadSegBtn: TextView
     private lateinit var audioBtn: TextView
     private lateinit var keepOnBtn: TextView
     private lateinit var naturalScrollBtn: TextView
     private lateinit var cutoutBtn: TextView
     private lateinit var scaleBtn: TextView
     private lateinit var orientationBtn: TextView
+    private lateinit var brightnessSeekBar: SeekBar
+    private lateinit var brightnessPctText: TextView
+    private lateinit var advancedDrawer: LinearLayout
+    private lateinit var advancedToggleBtn: TextView
+    private var advancedExpanded = false
     private lateinit var zoomResetPill: TextView
     private lateinit var scaleDetector: ScaleGestureDetector
 
@@ -527,20 +536,20 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
             ),
         )
 
-        // Spring-Animated Kestrel Control Center Sheet (hidden by default -> 0% desktop occlusion!)
+        // Spring-Animated Kestrel Control Center Sheet (Hierarchical HUD — zero button soup!)
         controlSheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F50C0E12"))
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), Color.parseColor("#2A2F3A"))
+                setColor(Color.parseColor("#F60B0D12"))
+                cornerRadius = dp(22).toFloat()
+                setStroke(dp(1), Color.parseColor("#2A303C"))
             }
-            setPadding(dp(16), dp(12), dp(16), dp(14))
-            elevation = dp(16).toFloat()
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            elevation = dp(20).toFloat()
         }
 
-        // Row 0: Telemetry Status + Lossless Screenshot + Mute + Exit
+        // Zone 1: Compact Status Header + Screenshot & Exit
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -549,126 +558,123 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
             text = "● Plasma 6 · 等待帧..."
             setTextColor(Color.parseColor("#2EE59D"))
             textSize = 11.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         topRow.addView(statusText)
-
         topRow.addView(
-            makeSheetChip("截屏", dp(10), dp(5)) {
+            makeSheetChip("截屏", dp(11), dp(5)) {
                 closeControlSheet()
                 captureLosslessScreenshot()
             },
         )
-        audioBtn = makeSheetChip("声音开", dp(10), dp(5)) {
-            audioMuted = !audioMuted
-            if (audioMuted) audioBridge.stop() else audioBridge.start()
-            audioBtn.text = if (audioMuted) "已静音" else "声音开"
-        }
-        topRow.addView(audioBtn)
         topRow.addView(
-            makeSheetChip("退出桌面", dp(10), dp(5), accent = true) { finish() },
+            makeSheetChip("退出", dp(11), dp(5), accent = true) { finish() },
         )
         controlSheet.addView(
             topRow,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(10) },
+            ).apply { bottomMargin = dp(12) },
         )
 
-        // Row 1: Handcrafted Visual Split-Screen & Window Layout Controls + Input Mode + Keyboard
-        val layoutRow = LinearLayout(this).apply {
+        // Zone 2: Primary Hero Control Deck (Segmented Input Switch + 3 High-Priority Action Tiles)
+        val heroRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val splitSpecs = listOf(
-            Triple("左分屏", SplitIconMode.LEFT, "KEY Super_L+Left"),
-            Triple("右分屏", SplitIconMode.RIGHT, "KEY Super_L+Right"),
-            Triple("总览", SplitIconMode.OVERVIEW, "KEY Super_L+w"),
-            Triple("切窗", SplitIconMode.SWITCH, "KEY Alt+Tab"),
-        )
-        splitSpecs.forEach { (label, iconMode, cmd) ->
-            layoutRow.addView(makeVisualSplitButton(label, iconMode, dp(8)) {
-                sendInput(cmd)
-                closeControlSheet()
-            })
+        val segContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#141821"))
+                cornerRadius = dp(12).toFloat()
+                setStroke(1, Color.parseColor("#242B37"))
+            }
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.35f).apply {
+                rightMargin = dp(8)
+            }
         }
-        modeBtn = makeSheetChip("直触模式", dp(10), dp(6)) {
-            trackpadMode = !trackpadMode
-            modeBtn.text = if (trackpadMode) "触控板" else "直触模式"
-            if (trackpadMode && zoomScale != 1.0f) resetZoom()
+        fun styleSegButtons() {
+            val activeBg = GradientDrawable().apply {
+                setColor(Color.parseColor("#283040"))
+                cornerRadius = dp(9).toFloat()
+            }
+            directSegBtn.background = if (!trackpadMode) activeBg else null
+            directSegBtn.setTextColor(if (!trackpadMode) Color.parseColor("#F5F7FA") else Color.parseColor("#7D8798"))
+            trackpadSegBtn.background = if (trackpadMode) activeBg else null
+            trackpadSegBtn.setTextColor(if (trackpadMode) Color.parseColor("#F5F7FA") else Color.parseColor("#7D8798"))
         }
-        layoutRow.addView(modeBtn)
-        layoutRow.addView(
-            makeSheetChip("键盘", dp(10), dp(6), accent = true) {
+        directSegBtn = TextView(this).apply {
+            text = "直触"
+            gravity = Gravity.CENTER
+            textSize = 12f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(0, dp(8), 0, dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                trackpadMode = false
+                styleSegButtons()
+            }
+        }
+        trackpadSegBtn = TextView(this).apply {
+            text = "触控板"
+            gravity = Gravity.CENTER
+            textSize = 12f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(0, dp(8), 0, dp(8))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener {
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                trackpadMode = true
+                if (zoomScale != 1.0f) resetZoom()
+                styleSegButtons()
+            }
+        }
+        styleSegButtons()
+        segContainer.addView(directSegBtn)
+        segContainer.addView(trackpadSegBtn)
+        heroRow.addView(segContainer)
+
+        fun makeHeroTile(label: String, weight: Float, primary: Boolean = false, onClick: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                textSize = 12f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(if (primary) Color.parseColor("#FF6B4A") else Color.parseColor("#E6EAF0"))
+                background = GradientDrawable().apply {
+                    setColor(if (primary) Color.parseColor("#26FF5A36") else Color.parseColor("#161B24"))
+                    cornerRadius = dp(12).toFloat()
+                    setStroke(1, if (primary) Color.parseColor("#66FF5A36") else Color.parseColor("#28303E"))
+                }
+                setPadding(dp(8), dp(9), dp(8), dp(9))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, weight).apply {
+                    leftMargin = dp(6)
+                }
+                setOnClickListener {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    onClick()
+                }
+            }
+        }
+
+        heroRow.addView(
+            makeHeroTile("键盘", 0.95f, primary = true) {
                 closeControlSheet()
                 showNativeSoftKeyboard()
             },
         )
-        layoutRow.addView(
-            makeSheetChip("关窗", dp(10), dp(6)) {
-                sendInput("KEY Alt+F4")
-                closeControlSheet()
-            },
-        )
-        controlSheet.addView(
-            layoutRow,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(10) },
-        )
-
-        // Row 2: Ergonomics & Self-Heal (Keep Screen On, Natural Scroll, Orientation, Restart Shell)
-        val ergoRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        audioBtn = makeHeroTile("声音开", 0.95f) {
+            audioMuted = !audioMuted
+            if (audioMuted) audioBridge.stop() else audioBridge.start()
+            audioBtn.text = if (audioMuted) "已静音" else "声音开"
+            audioBtn.setTextColor(if (audioMuted) Color.parseColor("#8C95A4") else Color.parseColor("#E6EAF0"))
         }
-        keepOnBtn = makeSheetChip(if (prefs.keepScreenOn) "常亮开" else "常亮关", dp(10), dp(5)) {
-            val next = !prefs.keepScreenOn
-            prefs.keepScreenOn = next
-            if (next) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            keepOnBtn.text = if (next) "常亮开" else "常亮关"
-        }
-        ergoRow.addView(keepOnBtn)
-
-        naturalScrollBtn = makeSheetChip(if (prefs.naturalScroll) "自然滚动" else "传统滚动", dp(10), dp(5)) {
-            val next = !prefs.naturalScroll
-            prefs.naturalScroll = next
-            naturalScrollBtn.text = if (next) "自然滚动" else "传统滚动"
-        }
-        ergoRow.addView(naturalScrollBtn)
-
-        cutoutBtn = makeSheetChip(if (prefs.avoidCutout) "避让挖孔" else "全屏铺满", dp(10), dp(5)) {
-            val next = !prefs.avoidCutout
-            prefs.avoidCutout = next
-            cutoutBtn.text = if (next) "避让挖孔" else "全屏铺满"
-            ViewCompat.requestApplyInsets(root)
-        }
-        ergoRow.addView(cutoutBtn)
-
-        scaleBtn = makeSheetChip("${String.format(Locale.US, "%.2f", prefs.desktopScale)}x 缩放", dp(10), dp(5)) {
-            val nextScale = when {
-                prefs.desktopScale < 1.15f -> 1.25f
-                prefs.desktopScale < 1.40f -> 1.50f
-                else -> 1.00f
-            }
-            prefs.desktopScale = nextScale
-            scaleBtn.text = "${String.format(Locale.US, "%.2f", nextScale)}x 缩放"
-            closeControlSheet()
-            Toast.makeText(this@DesktopActivity, "正在切换桌面缩放至 ${nextScale}x...", Toast.LENGTH_SHORT).show()
-            KestrelApp.instance.containerRuntime.launchOrInstallDesktop(
-                width = fbWidth,
-                height = fbHeight,
-                scale = nextScale,
-                forceRestart = true,
-                onReadyToOpenActivity = {},
-            )
-        }
-        ergoRow.addView(scaleBtn)
-
-        orientationBtn = makeSheetChip("切竖屏", dp(10), dp(5)) {
+        heroRow.addView(audioBtn)
+        orientationBtn = makeHeroTile("切竖屏", 0.95f) {
             portraitMode = !portraitMode
             requestedOrientation = if (portraitMode) {
                 ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -678,7 +684,6 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
             orientationBtn.text = if (portraitMode) "切横屏" else "切竖屏"
             closeControlSheet()
 
-            // Reconfigure Linux Xvfb + KWin Wayland resolution to true portrait/landscape aspect ratio (zero stretching!)
             val dm = resources.displayMetrics
             val longSide = maxOf(dm.widthPixels, dm.heightPixels)
             val shortSide = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1)
@@ -702,10 +707,231 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
                 onReadyToOpenActivity = {},
             )
         }
-        ergoRow.addView(orientationBtn)
+        heroRow.addView(orientationBtn)
+        controlSheet.addView(
+            heroRow,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(10) },
+        )
 
-        ergoRow.addView(
-            makeSheetChip("重启桌面壳", dp(10), dp(5)) {
+        // Zone 3: Quick Brightness Slider (2-way synced with Android & KDE ScreenBrightness)
+        val brightRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#131720"))
+                cornerRadius = dp(12).toFloat()
+                setStroke(1, Color.parseColor("#222834"))
+            }
+            setPadding(dp(12), dp(6), dp(12), dp(6))
+        }
+        brightRow.addView(
+            TextView(this).apply {
+                text = "☀ 亮度"
+                setTextColor(Color.parseColor("#B5BECE"))
+                textSize = 11.5f
+            },
+        )
+        val initBright = ((KestrelHostEventBridge.requestedScreenBrightness.value ?: 0.78f) * 100f).toInt().coerceIn(5, 100)
+        brightnessSeekBar = SeekBar(this).apply {
+            max = 95
+            progress = (initBright - 5).coerceIn(0, 95)
+            progressTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#FF5A36"))
+            thumbTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#F5F7FA"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                leftMargin = dp(8)
+                rightMargin = dp(8)
+            }
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
+                    val pct = (p + 5).coerceIn(5, 100)
+                    brightnessPctText.text = "$pct%"
+                    if (fromUser) {
+                        KestrelHostEventBridge.setScreenBrightnessPercent(pct)
+                    }
+                }
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
+            })
+        }
+        brightRow.addView(brightnessSeekBar)
+        brightnessPctText = TextView(this).apply {
+            text = "$initBright%"
+            setTextColor(Color.parseColor("#E6EAF0"))
+            textSize = 11.5f
+            minWidth = dp(34)
+            gravity = Gravity.END
+        }
+        brightRow.addView(brightnessPctText)
+        controlSheet.addView(
+            brightRow,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(10) },
+        )
+
+        // Zone 4: Cohesive Window Tiling Bar (single grouped tray instead of scattered chips)
+        val layoutRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#131720"))
+                cornerRadius = dp(12).toFloat()
+                setStroke(1, Color.parseColor("#222834"))
+            }
+            setPadding(dp(6), dp(5), dp(6), dp(5))
+        }
+        val splitSpecs = listOf(
+            Triple("左分屏", SplitIconMode.LEFT, "KEY Super_L+Left"),
+            Triple("右分屏", SplitIconMode.RIGHT, "KEY Super_L+Right"),
+            Triple("总览", SplitIconMode.OVERVIEW, "KEY Super_L+w"),
+            Triple("切窗", SplitIconMode.SWITCH, "KEY Alt+Tab"),
+        )
+        splitSpecs.forEach { (label, iconMode, cmd) ->
+            layoutRow.addView(
+                makeVisualSplitButton(label, iconMode, dp(8)) {
+                    sendInput(cmd)
+                    closeControlSheet()
+                }.apply {
+                    background = null
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    gravity = Gravity.CENTER
+                },
+            )
+        }
+        layoutRow.addView(
+            View(this).apply {
+                setBackgroundColor(Color.parseColor("#28303E"))
+                layoutParams = LinearLayout.LayoutParams(dp(1), dp(18)).apply {
+                    leftMargin = dp(4)
+                    rightMargin = dp(4)
+                }
+            },
+        )
+        layoutRow.addView(
+            TextView(this).apply {
+                text = "关窗"
+                gravity = Gravity.CENTER
+                textSize = 11f
+                setTextColor(Color.parseColor("#FF7A7C"))
+                setPadding(dp(8), dp(5), dp(8), dp(5))
+                setOnClickListener {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    sendInput("KEY Alt+F4")
+                    closeControlSheet()
+                }
+            },
+        )
+        controlSheet.addView(
+            layoutRow,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(10) },
+        )
+
+        // Zone 5: Pinned Linux Apps Icon Rail (real PNG icons + clean 1-line labels)
+        dynamicAppRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val appScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(dynamicAppRow)
+        }
+        controlSheet.addView(
+            appScroll,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(8) },
+        )
+        populateDynamicAppLauncher(dp(10), dp(6))
+
+        // Zone 6: Collapsible "更多显示与系统选项" Drawer (hidden by default to keep HUD ultra-clean!)
+        advancedToggleBtn = TextView(this).apply {
+            text = "显示与系统偏好 ▾"
+            gravity = Gravity.CENTER
+            textSize = 11f
+            setTextColor(Color.parseColor("#8C95A4"))
+            setPadding(0, dp(4), 0, dp(2))
+            setOnClickListener {
+                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                advancedExpanded = !advancedExpanded
+                advancedDrawer.visibility = if (advancedExpanded) View.VISIBLE else View.GONE
+                text = if (advancedExpanded) "收起偏好选项 ▴" else "显示与系统偏好 ▾"
+            }
+        }
+        controlSheet.addView(advancedToggleBtn)
+
+        advancedDrawer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(8), 0, 0)
+        }
+        val advRow1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        keepOnBtn = makeSheetChip(if (prefs.keepScreenOn) "常亮开" else "常亮关", dp(10), dp(5)) {
+            val next = !prefs.keepScreenOn
+            prefs.keepScreenOn = next
+            if (next) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            keepOnBtn.text = if (next) "常亮开" else "常亮关"
+        }
+        advRow1.addView(keepOnBtn)
+
+        naturalScrollBtn = makeSheetChip(if (prefs.naturalScroll) "自然滚动" else "传统滚动", dp(10), dp(5)) {
+            val next = !prefs.naturalScroll
+            prefs.naturalScroll = next
+            naturalScrollBtn.text = if (next) "自然滚动" else "传统滚动"
+        }
+        advRow1.addView(naturalScrollBtn)
+
+        cutoutBtn = makeSheetChip(if (prefs.avoidCutout) "避让挖孔" else "全屏铺满", dp(10), dp(5)) {
+            val next = !prefs.avoidCutout
+            prefs.avoidCutout = next
+            cutoutBtn.text = if (next) "避让挖孔" else "全屏铺满"
+            ViewCompat.requestApplyInsets(root)
+        }
+        advRow1.addView(cutoutBtn)
+
+        scaleBtn = makeSheetChip("${String.format(Locale.US, "%.2f", prefs.desktopScale)}x 缩放", dp(10), dp(5)) {
+            val nextScale = when {
+                prefs.desktopScale < 1.15f -> 1.25f
+                prefs.desktopScale < 1.40f -> 1.50f
+                else -> 1.00f
+            }
+            prefs.desktopScale = nextScale
+            scaleBtn.text = "${String.format(Locale.US, "%.2f", nextScale)}x 缩放"
+            closeControlSheet()
+            Toast.makeText(this@DesktopActivity, "正在切换桌面缩放至 ${nextScale}x...", Toast.LENGTH_SHORT).show()
+            KestrelApp.instance.containerRuntime.launchOrInstallDesktop(
+                width = fbWidth,
+                height = fbHeight,
+                scale = nextScale,
+                forceRestart = true,
+                onReadyToOpenActivity = {},
+            )
+        }
+        advRow1.addView(scaleBtn)
+        advancedDrawer.addView(
+            advRow1,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(6)
+            },
+        )
+
+        val advRow2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        advRow2.addView(
+            makeSheetChip("无损重启桌面壳", dp(10), dp(5)) {
                 closeControlSheet()
                 Toast.makeText(this@DesktopActivity, "正在无损重启 Plasma 6 桌面壳（终端与后台不受影响）...", Toast.LENGTH_SHORT).show()
                 KestrelApp.instance.containerRuntime.launchOrInstallDesktop(
@@ -717,33 +943,23 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
                 )
             },
         )
-        controlSheet.addView(
-            ergoRow,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { bottomMargin = dp(10) },
+        advRow2.addView(
+            makeSheetChip("3D GPU 演示", dp(10), dp(5), accent = true) {
+                sendInput("LAUNCH vkcube")
+                closeControlSheet()
+            },
         )
+        advancedDrawer.addView(advRow2)
+        controlSheet.addView(advancedDrawer)
 
-        // Row 3: Dynamic Garcon Linux App Launcher (.desktop auto-discovered + 3D GPU test)
-        dynamicAppRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val appScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(dynamicAppRow)
-        }
-        controlSheet.addView(appScroll)
-        populateDynamicAppLauncher(dp(10), dp(6))
-
+        val sheetMaxW = minOf(resources.displayMetrics.widthPixels - dp(32), dp(468))
         root.addView(
             controlSheet,
             FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
+                sheetMaxW,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL,
-            ).apply { topMargin = dp(16) },
+            ).apply { topMargin = dp(14) },
         )
 
         // Auto-Floating Geek Shortcut Bar directly above Android Soft Keyboard (0% occlusion when IME is hidden)
@@ -867,6 +1083,9 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
                     window.attributes = window.attributes.apply {
                         screenBrightness = level
                     }
+                    val pct = (level * 100f).toInt().coerceIn(5, 100)
+                    brightnessSeekBar.progress = (pct - 5).coerceIn(0, 95)
+                    brightnessPctText.text = "$pct%"
                 }
             }
         }
@@ -929,11 +1148,68 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
     }
 
     private fun populateDynamicAppLauncher(padH: Int, padV: Int) {
+        val d = resources.displayMetrics.density
+        fun dp(v: Int): Int = (v * d).toInt()
         activityScope.launch(Dispatchers.IO) {
             val rt = KestrelApp.instance.containerRuntime
-            val discovered = LinuxAppRegistry.scanInstalledApps(rt.rootfsDir, rt.homeDir).take(14)
+            val discovered = LinuxAppRegistry.scanInstalledApps(rt.rootfsDir, rt.homeDir).take(8)
+            val iconMap = discovered.associate { app ->
+                app.id to app.iconFilePath?.let { p -> runCatching { BitmapFactory.decodeFile(p) }.getOrNull() }
+            }
             withContext(Dispatchers.Main) {
                 dynamicAppRow.removeAllViews()
+                fun makeAppTile(label: String, bmp: Bitmap?, onClick: () -> Unit): LinearLayout {
+                    return LinearLayout(this@DesktopActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        background = GradientDrawable().apply {
+                            setColor(Color.parseColor("#131720"))
+                            cornerRadius = dp(12).toFloat()
+                            setStroke(1, Color.parseColor("#222834"))
+                        }
+                        setPadding(dp(8), dp(7), dp(8), dp(6))
+                        layoutParams = LinearLayout.LayoutParams(dp(64), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                            rightMargin = dp(7)
+                        }
+                        if (bmp != null) {
+                            addView(
+                                ImageView(this@DesktopActivity).apply {
+                                    setImageBitmap(bmp)
+                                    scaleType = ImageView.ScaleType.FIT_CENTER
+                                },
+                                LinearLayout.LayoutParams(dp(24), dp(24)).apply { bottomMargin = dp(4) },
+                            )
+                        } else {
+                            addView(
+                                TextView(this@DesktopActivity).apply {
+                                    text = label.take(1).uppercase()
+                                    gravity = Gravity.CENTER
+                                    textSize = 11f
+                                    setTextColor(Color.parseColor("#FF6B4A"))
+                                    background = GradientDrawable().apply {
+                                        setColor(Color.parseColor("#20FF5A36"))
+                                        cornerRadius = dp(7).toFloat()
+                                    }
+                                },
+                                LinearLayout.LayoutParams(dp(24), dp(24)).apply { bottomMargin = dp(4) },
+                            )
+                        }
+                        addView(
+                            TextView(this@DesktopActivity).apply {
+                                text = label
+                                maxLines = 1
+                                ellipsize = android.text.TextUtils.TruncateAt.END
+                                textSize = 10f
+                                setTextColor(Color.parseColor("#D5DCE6"))
+                                gravity = Gravity.CENTER
+                            },
+                        )
+                        setOnClickListener {
+                            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onClick()
+                        }
+                    }
+                }
                 if (discovered.isEmpty()) {
                     listOf(
                         "Chromium" to "chromium",
@@ -943,7 +1219,7 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
                         "设置" to "settings",
                     ).forEach { (label, id) ->
                         dynamicAppRow.addView(
-                            makeSheetChip(label, padH, padV) {
+                            makeAppTile(label, null) {
                                 sendInput("LAUNCH $id")
                                 closeControlSheet()
                             },
@@ -952,7 +1228,7 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
                 } else {
                     discovered.forEach { app ->
                         dynamicAppRow.addView(
-                            makeSheetChip(app.name.take(12), padH, padV) {
+                            makeAppTile(app.name, iconMap[app.id]) {
                                 val b64 = Base64.encodeToString(app.execCmd.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
                                 sendInput("LAUNCH_CMD $b64")
                                 closeControlSheet()
@@ -960,12 +1236,6 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
                         )
                     }
                 }
-                dynamicAppRow.addView(
-                    makeSheetChip("3D GPU", padH, padV, accent = true) {
-                        sendInput("LAUNCH vkcube")
-                        closeControlSheet()
-                    },
-                )
             }
         }
     }
