@@ -9,8 +9,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/kestrel-linux/kestrel/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/kestrel-linux/kestrel/ci.yml?branch=main&style=flat-square&label=CI%20%26%2016KB%20Gate" alt="CI Status" /></a>
-  <a href="https://github.com/kestrel-linux/kestrel/releases"><img src="https://img.shields.io/github/v/release/kestrel-linux/kestrel?style=flat-square&color=FF4E2A&label=Release" alt="Release" /></a>
+  <a href="https://github.com/s7123studio/kestrel/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/s7123studio/kestrel/ci.yml?branch=main&style=flat-square&label=CI%20%26%2016KB%20Gate" alt="CI Status" /></a>
+  <a href="https://github.com/s7123studio/kestrel/releases"><img src="https://img.shields.io/github/v/release/s7123studio/kestrel?style=flat-square&color=FF4E2A&label=Release" alt="Release" /></a>
   <img src="https://img.shields.io/badge/Android-15%20%2F%2016%2B-3DDC84?style=flat-square" alt="Android 15/16+" />
   <img src="https://img.shields.io/badge/Page%20Size-16KB%20Native-0A0D13?style=flat-square" alt="16KB Native" />
   <img src="https://img.shields.io/badge/OS-Debian%2013%20%2B%20Plasma%206-1D99F3?style=flat-square" alt="Debian 13 + KDE Plasma 6" />
@@ -94,7 +94,7 @@ sudo KESTREL_IMAGE_VARIANT=full KESTREL_IMAGE_VERSION=1.0.0 os-image/scripts/bui
 
 ## 参与贡献与致谢
 
-- 遇到 Bug、有好点子、或者想把自己的机型实测结果写进兼容榜？欢迎直接去 [Issues](https://github.com/kestrel-linux/kestrel/issues) 或 [Discussions](https://github.com/kestrel-linux/kestrel/discussions) 聊聊。
+- 遇到 Bug、有好点子、或者想把自己的机型实测结果写进兼容榜？欢迎直接去 [Issues](https://github.com/s7123studio/kestrel/issues) 或 [Discussions](https://github.com/s7123studio/kestrel/discussions) 聊聊。
 - 准备提交代码前，推荐先花两分钟读一下 [CONTRIBUTING.md](CONTRIBUTING.md)。
 - Kestrel 站在无数伟大开源项目的肩膀之上：致敬并基于 **Debian GNU/Linux**、**KDE Plasma**、**Mesa 3D (Turnip / Zink)**、**Chromium**、**PRoot**、**PulseAudio**、**Rust** 与 **Jetpack Compose** 社区。
 

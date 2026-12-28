@@ -53,4 +53,4 @@ cd android && ./gradlew :app:assembleDebug
 - **设计克制原则**：Kestrel 坚持“瑞士工业克制美学”与“原生级第二系统体验”——拒绝堆砌无意义的赛博装饰动画、拒绝塞入让普通用户懵逼的 DIY 杂乱按钮，尽量把底层复杂性消化在代码里，把丝滑留给用户。
 - **PR 越聚焦越好**：一个 PR 尽量只解决一件事，附上一两张真机截图会让我们审阅得飞快！
 
-拿不准实现方向？随时先去 [Discussions](https://github.com/kestrel-linux/kestrel/discussions) 喊一嗓子，大家一起聊透再写代码，绝不白费功夫。
+拿不准实现方向？随时先去 [Discussions](https://github.com/s7123studio/kestrel/discussions) 喊一嗓子，大家一起聊透再写代码，绝不白费功夫。

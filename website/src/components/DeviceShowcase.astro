@@ -4,22 +4,23 @@
  * - Real Android 16 live KDE Plasma 6 capture with clickable hardware hotspots
  * - Live Kestrel OS exclusive wallpaper gallery switcher (Obsidian Flow / Alpine Dusk / Swiss Glass)
  */
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <div class="showcase-shell reveal">
   <div class="showcase-tabs" id="showcase-tabs">
-    <button type="button" class="sc-tab active" data-img="/images/desktop-live.png" data-mode="live">
+    <button type="button" class="sc-tab active" data-img={`${base}/images/desktop-live.png`} data-mode="live">
       <span data-i18n="zh">实机桌面 · KDE Plasma 6</span>
       <span data-i18n="en">Live Capture · Plasma 6</span>
     </button>
-    <button type="button" class="sc-tab" data-img="/images/wallpaper-obsidian.png" data-mode="wall">
+    <button type="button" class="sc-tab" data-img={`${base}/images/wallpaper-obsidian.png`} data-mode="wall">
       <span data-i18n="zh">壁纸 A · 曜石流光</span>
       <span data-i18n="en">Obsidian Flow</span>
     </button>
-    <button type="button" class="sc-tab" data-img="/images/wallpaper-alpine.png" data-mode="wall">
+    <button type="button" class="sc-tab" data-img={`${base}/images/wallpaper-alpine.png`} data-mode="wall">
       <span data-i18n="zh">壁纸 B · 阿尔卑斯暮色</span>
       <span data-i18n="en">Alpine Dusk</span>
     </button>
-    <button type="button" class="sc-tab" data-img="/images/wallpaper-swiss.png" data-mode="wall">
+    <button type="button" class="sc-tab" data-img={`${base}/images/wallpaper-swiss.png`} data-mode="wall">
       <span data-i18n="zh">壁纸 C · 瑞士玻璃</span>
       <span data-i18n="en">Swiss Glass</span>
     </button>
@@ -29,7 +30,7 @@
     <div class="device-screen">
       <img
         id="showcase-img"
-        src="/images/desktop-live.png"
+        src={`${base}/images/desktop-live.png`}
         alt="Kestrel live on Android 16: Debian 13 + KDE Plasma 6 Wayland, Turnip Adreno 740, native Wi-Fi & charging battery"
         loading="eager"
       />

@@ -30,7 +30,7 @@ sealed class UpdateCheckResult {
  */
 object KestrelUpdater {
     const val CURRENT_VERSION = "1.0.0"
-    const val REPO_OWNER = "kestrel-linux"
+    const val REPO_OWNER = "s7123studio"
     const val REPO_NAME = "kestrel"
     private const val LATEST_API = "https://api.github.com/repos/$REPO_OWNER/$REPO_NAME/releases/latest"
     private const val FILE_PROVIDER_AUTHORITY = "dev.kestrel.linux.fileprovider"

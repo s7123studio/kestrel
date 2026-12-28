@@ -17,7 +17,7 @@ edition = "2021"
 rust-version = "1.82"
 authors = ["Kestrel Contributors"]
 license = "GPL-3.0-or-later"
-repository = "https://github.com/kestrel-linux/kestrel"
+repository = "https://github.com/s7123studio/kestrel"
 
 [workspace.dependencies]
 anyhow = "1.0"

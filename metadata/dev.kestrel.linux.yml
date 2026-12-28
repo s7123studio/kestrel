@@ -3,8 +3,8 @@ Categories:
   - Development
 License: GPL-3.0-or-later
 AuthorName: Kestrel Contributors
-SourceCode: https://github.com/kestrel-linux/kestrel
-IssueTracker: https://github.com/kestrel-linux/kestrel/issues
+SourceCode: https://github.com/s7123studio/kestrel
+IssueTracker: https://github.com/s7123studio/kestrel/issues
 
 AutoName: Kestrel
 Summary: Next-gen Debian 13 + KDE Plasma 6 Linux workstation for Android 15/16+
@@ -16,7 +16,7 @@ Description: |-
   Server mode.
 
 RepoType: git
-Repo: https://github.com/kestrel-linux/kestrel.git
+Repo: https://github.com/s7123studio/kestrel.git
 
 Builds:
   - versionName: 1.0.0-alpha.1

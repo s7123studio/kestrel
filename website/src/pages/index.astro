@@ -6,6 +6,8 @@ import BentoShowcase from '../components/BentoShowcase.astro';
 import HardwareBridgeDiagram from '../components/HardwareBridgeDiagram.astro';
 import RenderPipelineSvg from '../components/RenderPipelineSvg.astro';
 
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+
 const faqs = [
   {
     qZh: '需要 Root 才能运行 Kestrel 吗？',
@@ -51,7 +53,7 @@ const faqs = [
           <div class="hero-cta">
             <a
               id="download-apk-btn"
-              href="https://github.com/kestrel-linux/kestrel/releases/latest"
+              href="https://github.com/s7123studio/kestrel/releases/latest"
               target="_blank"
               rel="noreferrer"
               class="btn btn-primary"
@@ -60,12 +62,12 @@ const faqs = [
               <span data-i18n="en">Download Latest APK</span>
               <span id="release-ver" class="ver-pill">v1.0.0</span>
             </a>
-            <a href="/docs" class="btn btn-ghost">
+            <a href={`${base}/docs`} class="btn btn-ghost">
               <span data-i18n="zh">快速上手文档</span>
               <span data-i18n="en">Quickstart Docs</span>
             </a>
             <a
-              href="https://github.com/kestrel-linux/kestrel"
+              href="https://github.com/s7123studio/kestrel"
               target="_blank"
               rel="noreferrer"
               class="btn btn-ghost"
@@ -384,7 +386,7 @@ const faqs = [
 </style>
 
 <script is:inline>
-  fetch('https://api.github.com/repos/kestrel-linux/kestrel/releases/latest')
+  fetch('https://api.github.com/repos/s7123studio/kestrel/releases/latest')
     .then((r) => (r.ok ? r.json() : null))
     .then((rel) => {
       if (!rel || !rel.tag_name) return;

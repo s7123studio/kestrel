@@ -513,7 +513,7 @@ class KestrelContainerRuntime(
             Version=1.0 (Debian 13 Trixie)
             Variant=Android Seamless Workstation
             LogoPath=/usr/share/pixmaps/kestrel-logo.svg
-            Website=https://github.com/kestrel-linux/kestrel
+            Website=https://github.com/s7123studio/kestrel
             """.trimIndent() + "\n",
         )
 

@@ -81,7 +81,7 @@ cat > "${MANIFEST}" <<EOF
     {
       "name": "GitHub Releases",
       "region": "global",
-      "url": "https://github.com/kestrel-linux/kestrel/releases/download/os-v${VERSION}/${OUT_BASENAME}"
+      "url": "https://github.com/s7123studio/kestrel/releases/download/os-v${VERSION}/${OUT_BASENAME}"
     }
   ]
 }

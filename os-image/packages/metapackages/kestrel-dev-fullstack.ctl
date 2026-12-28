@@ -3,7 +3,7 @@
 
 Section: metapackages
 Priority: optional
-Homepage: https://github.com/kestrel-linux/kestrel
+Homepage: https://github.com/s7123studio/kestrel
 Standards-Version: 4.7.0
 
 Package: kestrel-dev-fullstack

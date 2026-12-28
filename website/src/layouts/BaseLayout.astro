@@ -12,6 +12,7 @@ const {
   description = 'Kestrel — Run full Debian 13 + KDE Plasma 6 Wayland natively on Android 15/16+.',
   currentPath = '/',
 } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 <!doctype html>
 <html lang="zh-CN" data-lang="zh">
@@ -21,7 +22,7 @@ const {
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="theme-color" content="#000000" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
     <script is:inline>
       try {
         const saved = localStorage.getItem('kestrel-lang');
@@ -34,7 +35,7 @@ const {
   <body>
     <header class="nav">
       <div class="container nav-inner">
-        <a href="/" class="nav-brand">
+        <a href={`${base}/`} class="nav-brand">
           <svg width="24" height="24" viewBox="0 0 108 108" fill="none" aria-hidden="true">
             <rect x="4" y="4" width="100" height="100" rx="22" fill="#07080B" stroke="#282C35" stroke-width="2" />
             <path d="M25.6 26.9 L38.0 37.3 L38.0 74.9 L25.6 83.0 Z" fill="#F4F6FA" />
@@ -46,15 +47,15 @@ const {
         </a>
 
         <nav class="nav-links" aria-label="Primary">
-          <a href="/" class={currentPath === '/' ? 'active' : ''}>
+          <a href={`${base}/`} class={currentPath === '/' ? 'active' : ''}>
             <span data-i18n="zh">概览</span>
             <span data-i18n="en">Overview</span>
           </a>
-          <a href="/docs" class={currentPath === '/docs' ? 'active' : ''}>
+          <a href={`${base}/docs`} class={currentPath === '/docs' ? 'active' : ''}>
             <span data-i18n="zh">文档</span>
             <span data-i18n="en">Docs</span>
           </a>
-          <a href="/devices" class={currentPath === '/devices' ? 'active' : ''}>
+          <a href={`${base}/devices`} class={currentPath === '/devices' ? 'active' : ''}>
             <span data-i18n="zh">机型兼容</span>
             <span data-i18n="en">Devices</span>
           </a>
@@ -66,7 +67,7 @@ const {
             <span data-i18n="en">中文</span>
           </button>
           <a
-            href="https://github.com/kestrel-linux/kestrel"
+            href="https://github.com/s7123studio/kestrel"
             target="_blank"
             rel="noreferrer"
             class="lang-btn"
@@ -104,18 +105,18 @@ const {
         </div>
 
         <div class="footer-links">
-          <a href="/docs">
+          <a href={`${base}/docs`}>
             <span data-i18n="zh">快速上手</span>
             <span data-i18n="en">Quickstart</span>
           </a>
-          <a href="/devices">
+          <a href={`${base}/devices`}>
             <span data-i18n="zh">机型兼容表</span>
             <span data-i18n="en">Compatibility</span>
           </a>
-          <a href="https://github.com/kestrel-linux/kestrel/releases" target="_blank" rel="noreferrer">
+          <a href="https://github.com/s7123studio/kestrel/releases" target="_blank" rel="noreferrer">
             Releases
           </a>
-          <a href="https://github.com/kestrel-linux/kestrel/issues" target="_blank" rel="noreferrer">
+          <a href="https://github.com/s7123studio/kestrel/issues" target="_blank" rel="noreferrer">
             Issues
           </a>
         </div>
