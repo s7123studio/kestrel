@@ -614,10 +614,18 @@ class KestrelContainerRuntime(
                         chg = bool(d.get("charging", False))
                         full = bool(d.get("full", False))
                         state = dbus.UInt32(4 if full else (1 if chg else 2))
+                        if full:
+                            icon = "battery-full-charged-symbolic"
+                        elif chg:
+                            icon = "battery-full-charging-symbolic" if pct >= 85 else ("battery-good-charging-symbolic" if pct >= 45 else "battery-low-charging-symbolic")
+                        else:
+                            icon = "battery-full-symbolic" if pct >= 85 else ("battery-good-symbolic" if pct >= 45 else ("battery-low-symbolic" if pct >= 15 else "battery-caution-symbolic"))
                         return {
                             "NativePath": dbus.String("BAT0"),
                             "Vendor": dbus.String("Kestrel"),
                             "Model": dbus.String("Host Phone Battery"),
+                            "Serial": dbus.String("KESTREL-BAT0"),
+                            "UpdateTime": dbus.UInt64(int(time.time())),
                             "Type": dbus.UInt32(2),
                             "PowerSupply": dbus.Boolean(True),
                             "HasHistory": dbus.Boolean(False),
@@ -627,16 +635,26 @@ class KestrelContainerRuntime(
                             "EnergyEmpty": dbus.Double(0.0),
                             "EnergyFull": dbus.Double(20.0),
                             "EnergyFullDesign": dbus.Double(20.0),
-                            "EnergyRate": dbus.Double(0.0),
+                            "EnergyRate": dbus.Double(4.5 if chg else 3.0),
                             "Voltage": dbus.Double(float(d.get("voltage_mv", 4000)) / 1000.0),
+                            "ChargeCycles": dbus.Int32(-1),
+                            "Luminosity": dbus.Double(0.0),
+                            "TimeToEmpty": dbus.Int64(0 if chg else int(pct * 240)),
+                            "TimeToFull": dbus.Int64(int((100.0 - pct) * 60) if chg and not full else 0),
                             "Percentage": dbus.Double(pct),
                             "Temperature": dbus.Double(float(d.get("battery_temp_c", 30.0))),
                             "IsPresent": dbus.Boolean(True),
                             "State": state,
                             "IsRechargeable": dbus.Boolean(True),
+                            "Capacity": dbus.Double(100.0),
+                            "Technology": dbus.UInt32(2),
                             "WarningLevel": dbus.UInt32(3 if pct <= 15 and not chg else 1),
-                            "IconName": dbus.String("battery-full-charged-symbolic" if full else ("battery-good-charging-symbolic" if chg else "battery-good-symbolic")),
+                            "BatteryLevel": dbus.UInt32(1),
+                            "IconName": dbus.String(icon),
                         }
+                    @dbus.service.method("org.freedesktop.UPower.Device", in_signature="", out_signature="")
+                    def Refresh(self):
+                        self.refresh()
                     @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
                     def Get(self, iface, prop):
                         self.props = self._compute()
@@ -652,70 +670,325 @@ class KestrelContainerRuntime(
                         nxt = self._compute()
                         if nxt["Percentage"] != self.props.get("Percentage") or nxt["State"] != self.props.get("State"):
                             self.props = nxt
-                            self.PropertiesChanged("org.freedesktop.UPower.Device", dbus.Dictionary({"Percentage": nxt["Percentage"], "State": nxt["State"]}, signature="sv"), dbus.Array([], signature="s"))
+                            self.PropertiesChanged("org.freedesktop.UPower.Device", dbus.Dictionary({"Percentage": nxt["Percentage"], "State": nxt["State"], "IconName": nxt["IconName"]}, signature="sv"), dbus.Array([], signature="s"))
+
+                class KestrelLinePower(dbus.service.Object):
+                    def __init__(self, bus, path):
+                        super().__init__(bus, path)
+                        self.online = self._is_online()
+                    def _is_online(self):
+                        d = read_status()
+                        return bool(d.get("charging", False) or d.get("full", False))
+                    def _compute(self):
+                        on = self._is_online()
+                        return {
+                            "NativePath": dbus.String("AC"),
+                            "Vendor": dbus.String("Kestrel"),
+                            "Model": dbus.String("USB-C Power"),
+                            "UpdateTime": dbus.UInt64(int(time.time())),
+                            "Type": dbus.UInt32(1),
+                            "PowerSupply": dbus.Boolean(True),
+                            "Online": dbus.Boolean(on),
+                            "IsPresent": dbus.Boolean(True),
+                            "IconName": dbus.String("ac-adapter-symbolic"),
+                        }
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
+                    def Get(self, iface, prop):
+                        return self._compute().get(prop, dbus.String(""))
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
+                    def GetAll(self, iface):
+                        return dbus.Dictionary(self._compute(), signature="sv")
+                    @dbus.service.signal("org.freedesktop.DBus.Properties", signature="sa{sv}as")
+                    def PropertiesChanged(self, iface, changed, invalidated):
+                        pass
+                    def refresh(self):
+                        on = self._is_online()
+                        if on != self.online:
+                            self.online = on
+                            self.PropertiesChanged("org.freedesktop.UPower.Device", dbus.Dictionary({"Online": dbus.Boolean(on)}, signature="sv"), dbus.Array([], signature="s"))
 
                 class KestrelUPower(dbus.service.Object):
-                    def __init__(self, bus, bat_path, disp_path):
+                    def __init__(self, bus, bat_path, ac_path, disp_path):
                         super().__init__(bus, "/org/freedesktop/UPower")
                         self.bat_path = bat_path
+                        self.ac_path = ac_path
                         self.disp_path = disp_path
+                        self.on_bat = not bool(read_status().get("charging", False))
                     @dbus.service.method("org.freedesktop.UPower", in_signature="", out_signature="ao")
                     def EnumerateDevices(self):
-                        return dbus.Array([dbus.ObjectPath(self.bat_path)], signature="o")
+                        return dbus.Array([dbus.ObjectPath(self.bat_path), dbus.ObjectPath(self.ac_path)], signature="o")
                     @dbus.service.method("org.freedesktop.UPower", in_signature="", out_signature="o")
                     def GetDisplayDevice(self):
                         return dbus.ObjectPath(self.disp_path)
+                    @dbus.service.method("org.freedesktop.UPower", in_signature="", out_signature="s")
+                    def GetCriticalAction(self):
+                        return dbus.String("HybridSleep")
                     @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
                     def Get(self, iface, prop):
                         d = read_status()
                         if prop == "OnBattery":
                             return dbus.Boolean(not bool(d.get("charging", False)))
                         if prop == "DaemonVersion":
-                            return dbus.String("1.90.0-kestrel")
+                            return dbus.String("1.90.0")
                         return dbus.Boolean(False)
                     @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
                     def GetAll(self, iface):
                         d = read_status()
-                        return dbus.Dictionary({"OnBattery": dbus.Boolean(not bool(d.get("charging", False))), "DaemonVersion": dbus.String("1.90.0-kestrel"), "LidIsClosed": dbus.Boolean(False), "LidIsPresent": dbus.Boolean(False)}, signature="sv")
+                        return dbus.Dictionary({"OnBattery": dbus.Boolean(not bool(d.get("charging", False))), "DaemonVersion": dbus.String("1.90.0"), "LidIsClosed": dbus.Boolean(False), "LidIsPresent": dbus.Boolean(False)}, signature="sv")
+                    @dbus.service.signal("org.freedesktop.DBus.Properties", signature="sa{sv}as")
+                    def PropertiesChanged(self, iface, changed, invalidated):
+                        pass
+                    def refresh(self):
+                        ob = not bool(read_status().get("charging", False))
+                        if ob != self.on_bat:
+                            self.on_bat = ob
+                            self.PropertiesChanged("org.freedesktop.UPower", dbus.Dictionary({"OnBattery": dbus.Boolean(ob)}, signature="sv"), dbus.Array([], signature="s"))
+
+                NM_DEV_PATH = "/org/freedesktop/NetworkManager/Devices/1"
+                NM_AC_PATH = "/org/freedesktop/NetworkManager/ActiveConnection/1"
+                NM_AP_PATH = "/org/freedesktop/NetworkManager/AccessPoint/1"
+                NM_SET_PATH = "/org/freedesktop/NetworkManager/Settings/1"
+
+                class KestrelNMAccessPoint(dbus.service.Object):
+                    def __init__(self, bus):
+                        super().__init__(bus, NM_AP_PATH)
+                    def _props(self):
+                        nt = read_status().get("net_type", "wifi")
+                        ssid = b"Android 5G/4G" if nt == "cellular" else b"Android Wi-Fi"
+                        return {
+                            "Flags": dbus.UInt32(1),
+                            "WpaFlags": dbus.UInt32(0x100),
+                            "RsnFlags": dbus.UInt32(0x100),
+                            "Ssid": dbus.Array([dbus.Byte(b) for b in ssid], signature="y"),
+                            "Frequency": dbus.UInt32(5180),
+                            "HwAddress": dbus.String("02:4B:45:53:54:02"),
+                            "Mode": dbus.UInt32(2),
+                            "MaxBitrate": dbus.UInt32(866000),
+                            "Strength": dbus.Byte(92),
+                            "LastSeen": dbus.Int32(int(time.time())),
+                        }
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
+                    def Get(self, iface, prop):
+                        return self._props().get(prop, dbus.String(""))
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
+                    def GetAll(self, iface):
+                        return dbus.Dictionary(self._props(), signature="sv")
+
+                class KestrelNMDevice(dbus.service.Object):
+                    def __init__(self, bus):
+                        super().__init__(bus, NM_DEV_PATH)
+                        self.last_online = read_status().get("net_type", "wifi") != "none"
+                    def _dev_props(self):
+                        online = read_status().get("net_type", "wifi") != "none"
+                        return {
+                            "Udi": dbus.String("/sys/devices/virtual/net/wlan0"),
+                            "Path": dbus.String("/sys/devices/virtual/net/wlan0"),
+                            "Interface": dbus.String("wlan0"),
+                            "IpInterface": dbus.String("wlan0"),
+                            "Driver": dbus.String("kestrel-host"),
+                            "DriverVersion": dbus.String("1.0"),
+                            "FirmwareVersion": dbus.String("1.0"),
+                            "Capabilities": dbus.UInt32(1),
+                            "State": dbus.UInt32(100 if online else 30),
+                            "StateReason": dbus.Struct((dbus.UInt32(100 if online else 30), dbus.UInt32(0)), signature="uu"),
+                            "ActiveConnection": dbus.ObjectPath(NM_AC_PATH if online else "/"),
+                            "Ip4Config": dbus.ObjectPath("/"),
+                            "Dhcp4Config": dbus.ObjectPath("/"),
+                            "Ip6Config": dbus.ObjectPath("/"),
+                            "Dhcp6Config": dbus.ObjectPath("/"),
+                            "Managed": dbus.Boolean(True),
+                            "Autoconnect": dbus.Boolean(True),
+                            "FirmwareMissing": dbus.Boolean(False),
+                            "NmPluginMissing": dbus.Boolean(False),
+                            "DeviceType": dbus.UInt32(2),
+                            "AvailableConnections": dbus.Array([dbus.ObjectPath(NM_SET_PATH)], signature="o"),
+                            "PhysicalPortId": dbus.String(""),
+                            "Mtu": dbus.UInt32(1500),
+                            "Metered": dbus.UInt32(2 if read_status().get("net_type") == "cellular" else 4),
+                            "Real": dbus.Boolean(True),
+                            "Ip4Connectivity": dbus.UInt32(4 if online else 1),
+                            "Ip6Connectivity": dbus.UInt32(1),
+                            "HwAddress": dbus.String("02:4B:45:53:54:01"),
+                            "PermHwAddress": dbus.String("02:4B:45:53:54:01"),
+                            "Mode": dbus.UInt32(2),
+                            "Bitrate": dbus.UInt32(866000),
+                            "AccessPoints": dbus.Array([dbus.ObjectPath(NM_AP_PATH)], signature="o"),
+                            "ActiveAccessPoint": dbus.ObjectPath(NM_AP_PATH if online else "/"),
+                            "WirelessCapabilities": dbus.UInt32(0xFF),
+                        }
+                    @dbus.service.method("org.freedesktop.NetworkManager.Device.Wireless", in_signature="", out_signature="ao")
+                    def GetAccessPoints(self):
+                        return dbus.Array([dbus.ObjectPath(NM_AP_PATH)], signature="o")
+                    @dbus.service.method("org.freedesktop.NetworkManager.Device.Wireless", in_signature="", out_signature="ao")
+                    def GetAllAccessPoints(self):
+                        return dbus.Array([dbus.ObjectPath(NM_AP_PATH)], signature="o")
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
+                    def Get(self, iface, prop):
+                        return self._dev_props().get(prop, dbus.String(""))
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
+                    def GetAll(self, iface):
+                        return dbus.Dictionary(self._dev_props(), signature="sv")
+                    @dbus.service.signal("org.freedesktop.DBus.Properties", signature="sa{sv}as")
+                    def PropertiesChanged(self, iface, changed, invalidated):
+                        pass
+                    def refresh(self):
+                        online = read_status().get("net_type", "wifi") != "none"
+                        if online != self.last_online:
+                            self.last_online = online
+                            self.PropertiesChanged("org.freedesktop.NetworkManager.Device", dbus.Dictionary({"State": dbus.UInt32(100 if online else 30), "ActiveConnection": dbus.ObjectPath(NM_AC_PATH if online else "/")}, signature="sv"), dbus.Array([], signature="s"))
+
+                class KestrelNMActiveConn(dbus.service.Object):
+                    def __init__(self, bus):
+                        super().__init__(bus, NM_AC_PATH)
+                    def _props(self):
+                        d = read_status()
+                        nt = d.get("net_type", "wifi")
+                        online = nt != "none"
+                        return {
+                            "Connection": dbus.ObjectPath(NM_SET_PATH),
+                            "SpecificObject": dbus.ObjectPath(NM_AP_PATH),
+                            "Id": dbus.String("Android 5G/4G" if nt == "cellular" else "Android Wi-Fi"),
+                            "Uuid": dbus.String("kestrel-0001-4000-8000-000000000001"),
+                            "Type": dbus.String("802-11-wireless"),
+                            "Devices": dbus.Array([dbus.ObjectPath(NM_DEV_PATH)], signature="o"),
+                            "State": dbus.UInt32(2 if online else 4),
+                            "StateFlags": dbus.UInt32(0x18 if online else 0),
+                            "Default": dbus.Boolean(online),
+                            "Ip4Config": dbus.ObjectPath("/"),
+                            "Dhcp4Config": dbus.ObjectPath("/"),
+                            "Default6": dbus.Boolean(False),
+                            "Ip6Config": dbus.ObjectPath("/"),
+                            "Dhcp6Config": dbus.ObjectPath("/"),
+                            "Vpn": dbus.Boolean(False),
+                            "Master": dbus.ObjectPath("/"),
+                        }
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
+                    def Get(self, iface, prop):
+                        return self._props().get(prop, dbus.String(""))
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
+                    def GetAll(self, iface):
+                        return dbus.Dictionary(self._props(), signature="sv")
+
+                class KestrelNMSetting(dbus.service.Object):
+                    def __init__(self, bus):
+                        super().__init__(bus, NM_SET_PATH)
+                    @dbus.service.method("org.freedesktop.NetworkManager.Settings.Connection", in_signature="", out_signature="a{sa{sv}}")
+                    def GetSettings(self):
+                        nt = read_status().get("net_type", "wifi")
+                        name = "Android 5G/4G" if nt == "cellular" else "Android Wi-Fi"
+                        return dbus.Dictionary({
+                            "connection": dbus.Dictionary({
+                                "id": dbus.String(name),
+                                "type": dbus.String("802-11-wireless"),
+                                "uuid": dbus.String("kestrel-0001-4000-8000-000000000001"),
+                            }, signature="sv"),
+                            "802-11-wireless": dbus.Dictionary({
+                                "ssid": dbus.Array([dbus.Byte(b) for b in name.encode("utf-8")], signature="y"),
+                                "mode": dbus.String("infrastructure"),
+                            }, signature="sv"),
+                        }, signature="sa{sv}")
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
+                    def Get(self, iface, prop):
+                        return dbus.Boolean(False)
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
+                    def GetAll(self, iface):
+                        return dbus.Dictionary({"Unsaved": dbus.Boolean(False), "Filename": dbus.String("/etc/NetworkManager/system-connections/android.nmconnection")}, signature="sv")
+
+                class KestrelNMSettings(dbus.service.Object):
+                    def __init__(self, bus):
+                        super().__init__(bus, "/org/freedesktop/NetworkManager/Settings")
+                    @dbus.service.method("org.freedesktop.NetworkManager.Settings", in_signature="", out_signature="ao")
+                    def ListConnections(self):
+                        return dbus.Array([dbus.ObjectPath(NM_SET_PATH)], signature="o")
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
+                    def Get(self, iface, prop):
+                        if prop == "Connections": return dbus.Array([dbus.ObjectPath(NM_SET_PATH)], signature="o")
+                        if prop == "Hostname": return dbus.String("kestrel")
+                        return dbus.Boolean(False)
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
+                    def GetAll(self, iface):
+                        return dbus.Dictionary({"Connections": dbus.Array([dbus.ObjectPath(NM_SET_PATH)], signature="o"), "Hostname": dbus.String("kestrel"), "CanModify": dbus.Boolean(False)}, signature="sv")
 
                 class KestrelNM(dbus.service.Object):
                     def __init__(self, bus):
                         super().__init__(bus, "/org/freedesktop/NetworkManager")
-                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
-                    def Get(self, iface, prop):
+                        self.last_online = read_status().get("net_type", "wifi") != "none"
+                    def _props(self):
                         d = read_status()
-                        online = d.get("net_type", "wifi") != "none"
-                        if prop == "State": return dbus.UInt32(70 if online else 20)
-                        if prop == "Connectivity": return dbus.UInt32(4 if online else 1)
-                        if prop == "NetworkingEnabled": return dbus.Boolean(True)
-                        if prop == "WirelessEnabled": return dbus.Boolean(True)
-                        if prop == "PrimaryConnectionType": return dbus.String("802-11-wireless" if d.get("net_type") == "wifi" else "gsm")
-                        if prop == "Version": return dbus.String("1.50.0-kestrel")
-                        return dbus.String("")
-                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
-                    def GetAll(self, iface):
-                        d = read_status()
-                        online = d.get("net_type", "wifi") != "none"
-                        return dbus.Dictionary({
-                            "State": dbus.UInt32(70 if online else 20),
-                            "Connectivity": dbus.UInt32(4 if online else 1),
+                        nt = d.get("net_type", "wifi")
+                        online = nt != "none"
+                        return {
+                            "Devices": dbus.Array([dbus.ObjectPath(NM_DEV_PATH)], signature="o"),
+                            "AllDevices": dbus.Array([dbus.ObjectPath(NM_DEV_PATH)], signature="o"),
                             "NetworkingEnabled": dbus.Boolean(True),
                             "WirelessEnabled": dbus.Boolean(True),
-                            "PrimaryConnectionType": dbus.String("802-11-wireless" if d.get("net_type") == "wifi" else "gsm"),
-                            "Version": dbus.String("1.50.0-kestrel"),
-                        }, signature="sv")
+                            "WirelessHardwareEnabled": dbus.Boolean(True),
+                            "WwanEnabled": dbus.Boolean(True),
+                            "WwanHardwareEnabled": dbus.Boolean(True),
+                            "ActiveConnections": dbus.Array([dbus.ObjectPath(NM_AC_PATH)] if online else [], signature="o"),
+                            "PrimaryConnection": dbus.ObjectPath(NM_AC_PATH if online else "/"),
+                            "PrimaryConnectionType": dbus.String("802-11-wireless" if online else ""),
+                            "ActivatingConnection": dbus.ObjectPath("/"),
+                            "Startup": dbus.Boolean(False),
+                            "Version": dbus.String("1.50.0"),
+                            "State": dbus.UInt32(70 if online else 20),
+                            "Connectivity": dbus.UInt32(4 if online else 1),
+                            "ConnectivityCheckAvailable": dbus.Boolean(True),
+                            "ConnectivityCheckEnabled": dbus.Boolean(True),
+                            "Metered": dbus.UInt32(2 if nt == "cellular" else 4),
+                        }
+                    @dbus.service.method("org.freedesktop.NetworkManager", in_signature="", out_signature="ao")
+                    def GetDevices(self):
+                        return dbus.Array([dbus.ObjectPath(NM_DEV_PATH)], signature="o")
+                    @dbus.service.method("org.freedesktop.NetworkManager", in_signature="", out_signature="ao")
+                    def GetAllDevices(self):
+                        return dbus.Array([dbus.ObjectPath(NM_DEV_PATH)], signature="o")
+                    @dbus.service.method("org.freedesktop.NetworkManager", in_signature="", out_signature="u")
+                    def state(self):
+                        return dbus.UInt32(70 if read_status().get("net_type", "wifi") != "none" else 20)
+                    @dbus.service.method("org.freedesktop.NetworkManager", in_signature="", out_signature="u")
+                    def CheckConnectivity(self):
+                        return dbus.UInt32(4 if read_status().get("net_type", "wifi") != "none" else 1)
+                    @dbus.service.method("org.freedesktop.NetworkManager", in_signature="", out_signature="a{ss}")
+                    def GetPermissions(self):
+                        return dbus.Dictionary({}, signature="ss")
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
+                    def Get(self, iface, prop):
+                        return self._props().get(prop, dbus.String(""))
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
+                    def GetAll(self, iface):
+                        return dbus.Dictionary(self._props(), signature="sv")
+                    @dbus.service.signal("org.freedesktop.DBus.Properties", signature="sa{sv}as")
+                    def PropertiesChanged(self, iface, changed, invalidated):
+                        pass
+                    def refresh(self):
+                        online = read_status().get("net_type", "wifi") != "none"
+                        if online != self.last_online:
+                            self.last_online = online
+                            p = self._props()
+                            self.PropertiesChanged("org.freedesktop.NetworkManager", dbus.Dictionary({"State": p["State"], "Connectivity": p["Connectivity"], "ActiveConnections": p["ActiveConnections"], "PrimaryConnection": p["PrimaryConnection"]}, signature="sv"), dbus.Array([], signature="s"))
 
                 dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
                 bus = dbus.SystemBus()
                 _up_name = dbus.service.BusName("org.freedesktop.UPower", bus)
                 _nm_name = dbus.service.BusName("org.freedesktop.NetworkManager", bus)
                 bat = KestrelBattery(bus, "/org/freedesktop/UPower/devices/battery_BAT0")
+                ac = KestrelLinePower(bus, "/org/freedesktop/UPower/devices/line_power_AC")
                 disp = KestrelBattery(bus, "/org/freedesktop/UPower/devices/DisplayDevice")
-                _up = KestrelUPower(bus, "/org/freedesktop/UPower/devices/battery_BAT0", "/org/freedesktop/UPower/devices/DisplayDevice")
-                _nm = KestrelNM(bus)
+                up = KestrelUPower(bus, "/org/freedesktop/UPower/devices/battery_BAT0", "/org/freedesktop/UPower/devices/line_power_AC", "/org/freedesktop/UPower/devices/DisplayDevice")
+                _ap = KestrelNMAccessPoint(bus)
+                nm_dev = KestrelNMDevice(bus)
+                _nm_ac = KestrelNMActiveConn(bus)
+                _nm_set = KestrelNMSetting(bus)
+                _nm_sets = KestrelNMSettings(bus)
+                nm = KestrelNM(bus)
                 def tick():
                     bat.refresh()
+                    ac.refresh()
                     disp.refresh()
+                    up.refresh()
+                    nm_dev.refresh()
+                    nm.refresh()
                     return True
                 GLib.timeout_add_seconds(5, tick)
                 GLib.MainLoop().run()
@@ -797,7 +1070,7 @@ class KestrelContainerRuntime(
                 chmod 1777 /tmp/.X11-unix 2>/dev/null || true
                 [ -s /etc/machine-id ] || dbus-uuidgen > /etc/machine-id 2>/dev/null || echo "0123456789abcdef0123456789abcdef" > /etc/machine-id
 
-                for proc in "Xvfb :0" "kwin_wayland" "plasmashell" "kded6" "kactivitymanagerd" "konsole" "dolphin" "kestrel-xinputd" "dbus-daemon"; do
+                for proc in "Xvfb :0" "kwin_wayland" "plasmashell" "kded6" "org_kde_powerdevil" "kestrel-hwbridge-dbus" "kactivitymanagerd" "konsole" "dolphin" "kestrel-xinputd" "dbus-daemon"; do
                   pkill -9 -f "${'$'}proc" 2>/dev/null || true
                 done
                 sleep 0.25
@@ -965,6 +1238,10 @@ class KestrelContainerRuntime(
                     kded6 >/tmp/kded6.log 2>&1 &
                     echo ${'$'}! >> /run/kestrel/fb/desktop.pids
                   fi
+                  if [ -x /usr/lib/aarch64-linux-gnu/libexec/org_kde_powerdevil ]; then
+                    /usr/lib/aarch64-linux-gnu/libexec/org_kde_powerdevil >/tmp/powerdevil.log 2>&1 &
+                    echo ${'$'}! >> /run/kestrel/fb/desktop.pids
+                  fi
                   if [ -x /usr/lib/aarch64-linux-gnu/libexec/xdg-desktop-portal-kde ]; then
                     /usr/lib/aarch64-linux-gnu/libexec/xdg-desktop-portal-kde >/dev/null 2>&1 &
                     echo ${'$'}! >> /run/kestrel/fb/desktop.pids
@@ -973,10 +1250,17 @@ class KestrelContainerRuntime(
                   QT_QUICK_BACKEND=software plasmashell --no-respawn >/tmp/plasmashell.log 2>&1 &
                   echo ${'$'}! >> /run/kestrel/fb/desktop.pids
                   (
-                    sleep 2.2
-                    if [ ! -f "${'$'}XDG_CONFIG_HOME/.kestrel_wallpaper_applied_v2" ] && [ -f /usr/share/wallpapers/Kestrel/kestrel-obsidian-flow.png ] && command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
-                      plasma-apply-wallpaperimage /usr/share/wallpapers/Kestrel/kestrel-obsidian-flow.png >/dev/null 2>&1 || true
-                      touch "${'$'}XDG_CONFIG_HOME/.kestrel_wallpaper_applied_v2"
+                    if [ ! -f "${'$'}XDG_CONFIG_HOME/.kestrel_wallpaper_applied_v3" ] && [ -f /usr/share/wallpapers/Kestrel/kestrel-obsidian-flow.png ] && command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
+                      for _w in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do
+                        if command -v qdbus6 >/dev/null 2>&1 && qdbus6 org.kde.PlasmaShell /PlasmaShell >/dev/null 2>&1; then
+                          sleep 0.8
+                          if plasma-apply-wallpaperimage /usr/share/wallpapers/Kestrel/kestrel-obsidian-flow.png >/tmp/wallpaper.log 2>&1; then
+                            touch "${'$'}XDG_CONFIG_HOME/.kestrel_wallpaper_applied_v3"
+                          fi
+                          break
+                        fi
+                        sleep 0.8
+                      done
                     fi
                   ) &
                   if command -v konsole >/dev/null 2>&1; then
