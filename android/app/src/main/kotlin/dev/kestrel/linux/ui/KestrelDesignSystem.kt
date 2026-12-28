@@ -194,17 +194,15 @@ fun KestrelLiveViewport(
                 )
             }
         } else {
-            // Quiet matte obsidian deck when desktop is idle
+            // Quiet matte obsidian deck when desktop is idle (Thaw Pulse kinetic mark)
             Column(
                 modifier = Modifier.align(Alignment.Center),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_kestrel_mark),
-                    contentDescription = "Kestrel",
-                    tint = Color.Unspecified,
-                    modifier = Modifier.size(38.dp),
+                KestrelAnimatedMark(
+                    motion = KestrelLogoMotion.PULSE,
+                    modifier = Modifier.size(48.dp),
                 )
                 Text(
                     text = subtitle,

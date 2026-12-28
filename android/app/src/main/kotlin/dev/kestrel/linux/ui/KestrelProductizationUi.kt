@@ -116,11 +116,9 @@ fun KestrelOnboardingOverlay(
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_kestrel_mark),
-                    contentDescription = "Kestrel",
-                    tint = Color.Unspecified,
-                    modifier = Modifier.size(56.dp),
+                KestrelAnimatedMark(
+                    motion = KestrelLogoMotion.STOOP,
+                    modifier = Modifier.size(64.dp),
                 )
                 Text(
                     text = "欢迎使用 Kestrel",
@@ -605,7 +603,7 @@ fun KestrelAboutOverlay(
                 Spacer(modifier = Modifier.size(44.dp))
             }
 
-            // Brand Hero
+            // Brand Hero (Wind Hover live animation)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -613,11 +611,9 @@ fun KestrelAboutOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_kestrel_mark),
-                    contentDescription = "Kestrel",
-                    tint = Color.Unspecified,
-                    modifier = Modifier.size(64.dp),
+                KestrelAnimatedMark(
+                    motion = KestrelLogoMotion.HOVER,
+                    modifier = Modifier.size(72.dp),
                 )
                 Text("Kestrel 红隼", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = KestrelColors.Titanium)
                 Text(
@@ -735,9 +731,9 @@ fun KestrelAboutOverlay(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text("开源许可", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Titanium)
+                Text("开源协议与致谢", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Titanium)
                 Text(
-                    text = "Kestrel 使用 GNU GPLv3 协议开源，基于以下开源项目构建：\n" +
+                    text = "Kestrel 以 GNU GPLv3 协议完全开源，致敬并基于以下伟大开源项目：\n" +
                         "• Debian GNU/Linux 13 (Trixie, ARM64)\n" +
                         "• KDE Plasma 6.3 Wayland & KWin\n" +
                         "• Mesa 3D (Freedreno Turnip / Zink)\n" +

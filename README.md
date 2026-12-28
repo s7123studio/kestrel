@@ -96,7 +96,7 @@ sudo KESTREL_IMAGE_VARIANT=full KESTREL_IMAGE_VERSION=1.0.0 os-image/scripts/bui
 
 - 遇到 Bug、有好点子、或者想把自己的机型实测结果写进兼容榜？欢迎直接去 [Issues](https://github.com/kestrel-linux/kestrel/issues) 或 [Discussions](https://github.com/kestrel-linux/kestrel/discussions) 聊聊。
 - 准备提交代码前，推荐先花两分钟读一下 [CONTRIBUTING.md](CONTRIBUTING.md)。
-- Kestrel 基于并感谢以下开源项目：**Debian GNU/Linux**、**KDE Plasma**、**Mesa 3D (Turnip / Zink)**、**Chromium**、**PRoot**、**PulseAudio**、**Rust** 与 **Jetpack Compose**。
+- Kestrel 站在无数伟大开源项目的肩膀之上：致敬并基于 **Debian GNU/Linux**、**KDE Plasma**、**Mesa 3D (Turnip / Zink)**、**Chromium**、**PRoot**、**PulseAudio**、**Rust** 与 **Jetpack Compose** 社区。
 
 ---
 

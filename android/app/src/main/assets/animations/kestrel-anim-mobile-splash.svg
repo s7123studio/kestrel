@@ -1,0 +1,319 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="800" viewBox="0 0 360 800" fill="none">
+  <defs>
+    <!-- Deep obsidian canvas gradient -->
+    <radialGradient id="bgRadial" cx="50%" cy="42%" r="68%">
+      <stop offset="0%" stop-color="#111520"/>
+      <stop offset="55%" stop-color="#07090E"/>
+      <stop offset="100%" stop-color="#030406"/>
+    </radialGradient>
+
+    <!-- Wallpaper A Obsidian-Flow inspired volumetric vermilion ribbon -->
+    <linearGradient id="ribbonWarm" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF4E2A" stop-opacity="0"/>
+      <stop offset="38%" stop-color="#FF4E2A" stop-opacity="0.32"/>
+      <stop offset="62%" stop-color="#FF825C" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#FF4E2A" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Cool titanium atmospheric counter-ribbon -->
+    <linearGradient id="ribbonCool" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#60A5FA" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#94B8FF" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#60A5FA" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Slipstream wind streak -->
+    <linearGradient id="slipGrad" x1="1" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FF4E2A" stop-opacity="0"/>
+      <stop offset="45%" stop-color="#FF5A36" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#F4F6FA" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Bottom kinetic loading bar -->
+    <linearGradient id="barGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FF4E2A" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#FF5A36" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#FFD0C2" stop-opacity="0"/>
+    </linearGradient>
+
+    <filter id="softBlur" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="24"/>
+    </filter>
+    <filter id="sparkBloom" x="-80%" y="-80%" width="260%" height="260%">
+      <feGaussianBlur stdDeviation="3.2" result="g"/>
+      <feMerge>
+        <feMergeNode in="g"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <clipPath id="screenClip">
+      <rect x="0" y="0" width="360" height="800"/>
+    </clipPath>
+    <clipPath id="progressClip">
+      <rect x="116" y="704" width="128" height="2" rx="1"/>
+    </clipPath>
+
+    <style>
+      .ribbonA {
+        transform-origin: 180px 360px;
+        animation: driftWarm 6s ease-in-out infinite;
+      }
+      .ribbonB {
+        transform-origin: 180px 420px;
+        animation: driftCool 6s ease-in-out infinite;
+      }
+      .hudFrame {
+        animation: hudFade 6s ease-in-out infinite;
+      }
+      .reticle {
+        transform-origin: 180px 332px;
+        animation: reticleSpin 6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+      }
+      .shockwave {
+        transform-origin: 217px 296px;
+        animation: shockPulse 6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+      }
+      .slip1 {
+        stroke-dasharray: 84 520;
+        animation: slipAnim1 6s ease-out infinite;
+      }
+      .slip2 {
+        stroke-dasharray: 56 520;
+        animation: slipAnim2 6s ease-out infinite;
+      }
+      .slip3 {
+        stroke-dasharray: 42 520;
+        animation: slipAnim3 6s ease-out infinite;
+      }
+      .wire {
+        fill: none;
+        stroke: #F4F6FA;
+        stroke-width: 0.9;
+        stroke-dasharray: 240;
+        stroke-dashoffset: 240;
+        animation: traceOutline 6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      }
+      .blade {
+        transform-origin: 32px 55px;
+        animation: bladeEnter 6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+      }
+      .wings {
+        transform-origin: 41px 62px;
+        animation: wingsEnter 6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+      }
+      .tail {
+        transform-origin: 54px 70px;
+        animation: tailEnter 6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+      }
+      .spark {
+        transform-origin: 78px 31px;
+        animation: sparkIgnite 6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+      }
+      .wordmark {
+        animation: textRise 6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+      }
+      .divider {
+        transform-origin: 180px 496px;
+        animation: dividerGrow 6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+      }
+      .subline {
+        animation: subRise 6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+      }
+      .footer {
+        animation: footerFade 6s ease-in-out infinite;
+      }
+      .barSweep {
+        animation: shimmerBar 2.1s ease-in-out infinite;
+      }
+
+      @keyframes driftWarm {
+        0%   { opacity: 0.35; transform: translate(26px, -24px) rotate(-2deg) scale(0.96); }
+        45%  { opacity: 0.95; transform: translate(-8px, 10px) rotate(1.5deg) scale(1.04); }
+        100% { opacity: 0.35; transform: translate(26px, -24px) rotate(-2deg) scale(0.96); }
+      }
+      @keyframes driftCool {
+        0%   { opacity: 0.25; transform: translate(-18px, 18px) scale(0.95); }
+        55%  { opacity: 0.85; transform: translate(14px, -12px) scale(1.05); }
+        100% { opacity: 0.25; transform: translate(-18px, 18px) scale(0.95); }
+      }
+      @keyframes hudFade {
+        0%   { opacity: 0; }
+        18%  { opacity: 0.45; }
+        82%  { opacity: 0.45; }
+        96%  { opacity: 0; }
+        100% { opacity: 0; }
+      }
+      @keyframes reticleSpin {
+        0%   { opacity: 0; transform: scale(0.68) rotate(-35deg); }
+        22%  { opacity: 0.55; transform: scale(1) rotate(0deg); }
+        48%  { opacity: 0.22; transform: scale(1.04) rotate(8deg); }
+        84%  { opacity: 0.22; transform: scale(1.04) rotate(14deg); }
+        96%  { opacity: 0; transform: scale(1.12) rotate(22deg); }
+        100% { opacity: 0; transform: scale(0.68) rotate(-35deg); }
+      }
+      @keyframes slipAnim1 {
+        0%, 6%  { stroke-dashoffset: 90; opacity: 0; }
+        12%     { opacity: 0.9; }
+        30%     { stroke-dashoffset: -480; opacity: 0; }
+        100%    { stroke-dashoffset: -480; opacity: 0; }
+      }
+      @keyframes slipAnim2 {
+        0%, 10% { stroke-dashoffset: 64; opacity: 0; }
+        16%     { opacity: 0.7; }
+        35%     { stroke-dashoffset: -480; opacity: 0; }
+        100%    { stroke-dashoffset: -480; opacity: 0; }
+      }
+      @keyframes slipAnim3 {
+        0%, 14% { stroke-dashoffset: 52; opacity: 0; }
+        20%     { opacity: 0.5; }
+        40%     { stroke-dashoffset: -480; opacity: 0; }
+        100%    { stroke-dashoffset: -480; opacity: 0; }
+      }
+      @keyframes traceOutline {
+        0%, 6%  { stroke-dashoffset: 240; opacity: 0; }
+        10%     { opacity: 0.75; }
+        26%     { stroke-dashoffset: 0; opacity: 0.85; }
+        38%     { stroke-dashoffset: 0; opacity: 0; }
+        100%    { stroke-dashoffset: 0; opacity: 0; }
+      }
+      @keyframes bladeEnter {
+        0%, 16% { opacity: 0; transform: translate(22px, -20px) scale(0.92); }
+        30%     { opacity: 1; transform: translate(-1.2px, 1.2px) scale(1.02); }
+        38%     { opacity: 1; transform: translate(0, 0) scale(1); }
+        84%     { opacity: 1; transform: translate(0, 0) scale(1); }
+        96%     { opacity: 0; transform: translate(-12px, 12px) scale(0.95); }
+        100%    { opacity: 0; transform: translate(22px, -20px) scale(0.92); }
+      }
+      @keyframes wingsEnter {
+        0%, 20% { opacity: 0; transform: translate(26px, -22px) rotate(6deg); }
+        34%     { opacity: 1; transform: translate(-0.8px, 0.8px) rotate(-1deg); }
+        42%     { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+        62%     { opacity: 1; transform: translate(0.6px, -0.8px) rotate(-1.8deg); }
+        84%     { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+        96%     { opacity: 0; transform: translate(-12px, 12px) rotate(-3deg); }
+        100%    { opacity: 0; transform: translate(26px, -22px) rotate(6deg); }
+      }
+      @keyframes tailEnter {
+        0%, 23% { opacity: 0; transform: translate(18px, -16px) scale(0.9); }
+        37%     { opacity: 1; transform: translate(-0.6px, 0.6px) scale(1.02); }
+        45%     { opacity: 1; transform: translate(0, 0) scale(1); }
+        62%     { opacity: 1; transform: translate(0.5px, 0.6px) rotate(1.8deg); }
+        84%     { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+        96%     { opacity: 0; transform: translate(-10px, 10px) scale(0.94); }
+        100%    { opacity: 0; transform: translate(18px, -16px) scale(0.9); }
+      }
+      @keyframes sparkIgnite {
+        0%, 29% { opacity: 0; transform: translate(12px, -12px) scale(0.35); }
+        40%     { opacity: 1; transform: translate(0, 0) scale(1.25); }
+        48%     { opacity: 1; transform: translate(0, 0) scale(1); }
+        65%     { opacity: 1; transform: translate(1.5px, -1.5px) scale(1.08); }
+        84%     { opacity: 1; transform: translate(0, 0) scale(1); }
+        96%     { opacity: 0; transform: translate(-8px, 8px) scale(0.4); }
+        100%    { opacity: 0; transform: translate(12px, -12px) scale(0.35); }
+      }
+      @keyframes shockPulse {
+        0%, 33% { opacity: 0; transform: scale(0.25); stroke-width: 1.8; }
+        39%     { opacity: 0.9; }
+        62%     { opacity: 0; transform: scale(3.8); stroke-width: 0.25; }
+        100%    { opacity: 0; transform: scale(3.8); stroke-width: 0.25; }
+      }
+      @keyframes textRise {
+        0%, 36% { opacity: 0; transform: translateY(14px); }
+        50%     { opacity: 1; transform: translateY(0); }
+        84%     { opacity: 1; transform: translateY(0); }
+        96%     { opacity: 0; transform: translateY(-6px); }
+        100%    { opacity: 0; transform: translateY(14px); }
+      }
+      @keyframes dividerGrow {
+        0%, 40% { opacity: 0; transform: scaleX(0); }
+        54%     { opacity: 1; transform: scaleX(1); }
+        84%     { opacity: 1; transform: scaleX(1); }
+        96%     { opacity: 0; transform: scaleX(0); }
+        100%    { opacity: 0; transform: scaleX(0); }
+      }
+      @keyframes subRise {
+        0%, 44% { opacity: 0; transform: translateY(8px); }
+        58%     { opacity: 0.82; transform: translateY(0); }
+        84%     { opacity: 0.82; transform: translateY(0); }
+        96%     { opacity: 0; transform: translateY(-4px); }
+        100%    { opacity: 0; transform: translateY(8px); }
+      }
+      @keyframes footerFade {
+        0%, 30% { opacity: 0; }
+        48%     { opacity: 1; }
+        84%     { opacity: 1; }
+        96%     { opacity: 0; }
+        100%    { opacity: 0; }
+      }
+      @keyframes shimmerBar {
+        0%   { transform: translateX(-110px); }
+        100% { transform: translateX(160px); }
+      }
+    </style>
+  </defs>
+
+  <g clip-path="url(#screenClip)">
+    <!-- Deep obsidian background -->
+    <rect x="0" y="0" width="360" height="800" fill="url(#bgRadial)"/>
+
+    <!-- Volumetric light ribbons (Obsidian Flow atmosphere) -->
+    <path class="ribbonA" filter="url(#softBlur)" d="M-60 540 C60 440, 220 340, 430 160 L430 235 C240 410, 90 500, -60 615 Z" fill="url(#ribbonWarm)"/>
+    <path class="ribbonB" filter="url(#softBlur)" d="M-50 240 C100 320, 240 410, 420 560 L420 620 C220 470, 80 380, -50 295 Z" fill="url(#ribbonCool)"/>
+
+    <!-- Minimalist Swiss flight-instrument corner ticks -->
+    <g class="hudFrame" stroke="#3A4252" stroke-width="0.75">
+      <path d="M24 44 L24 28 L40 28"/>
+      <path d="M336 44 L336 28 L320 28"/>
+      <path d="M24 756 L24 772 L40 772"/>
+      <path d="M336 756 L336 772 L320 772"/>
+      <line x1="180" y1="24" x2="180" y2="34"/>
+      <line x1="180" y1="766" x2="180" y2="776"/>
+    </g>
+
+    <!-- Diagonal aerodynamic slipstreams (top-right -> bottom-left stoop) -->
+    <line class="slip1" x1="360" y1="120" x2="0" y2="495" stroke="url(#slipGrad)" stroke-width="1.35" stroke-linecap="round"/>
+    <line class="slip2" x1="360" y1="178" x2="18" y2="534" stroke="url(#slipGrad)" stroke-width="0.9" stroke-linecap="round"/>
+    <line class="slip3" x1="340" y1="86" x2="-10" y2="450" stroke="url(#slipGrad)" stroke-width="0.75" stroke-linecap="round"/>
+
+    <!-- Orbital precision reticle around centerpiece -->
+    <g class="reticle">
+      <circle cx="180" cy="332" r="96" stroke="#2D3444" stroke-width="0.7" stroke-dasharray="3 6"/>
+      <circle cx="180" cy="332" r="112" stroke="#1E232F" stroke-width="0.5"/>
+      <line x1="180" y1="214" x2="180" y2="226" stroke="#FF4E2A" stroke-width="1"/>
+      <line x1="180" y1="438" x2="180" y2="450" stroke="#3F485A" stroke-width="0.8"/>
+      <line x1="62" y1="332" x2="74" y2="332" stroke="#3F485A" stroke-width="0.8"/>
+      <line x1="286" y1="332" x2="298" y2="332" stroke="#3F485A" stroke-width="0.8"/>
+    </g>
+
+    <!-- Vermilion ignition shockwave centered on wingtip spark -->
+    <circle class="shockwave" cx="217" cy="296" r="16" stroke="#FF4E2A" fill="none"/>
+
+    <!-- Flagship 4-path Kestrel Mark (100% exact original geometry, centered at 180,332) -->
+    <g transform="translate(96.3, 248.3) scale(1.55)">
+      <!-- Blueprint laser wireframe pass -->
+      <path class="wire" d="M25.6 26.9 L38.0 37.3 L38.0 74.9 L25.6 83.0 Z"/>
+      <path class="wire" d="M40.9 51.7 L72.5 31.2 L70.3 40.8 L49.2 57.4 L75.7 42.3 L70.6 53.8 L40.9 73.1 Z"/>
+      <path class="wire" d="M59.2 64.5 L82.1 83.0 L71.5 83.0 L57.4 72.7 L66.6 83.0 L57.5 83.0 L45.9 73.1 Z"/>
+
+      <!-- Solid titanium & vermilion kinetic dive -->
+      <path class="blade" d="M25.6 26.9 L38.0 37.3 L38.0 74.9 L25.6 83.0 Z" fill="#F4F6FA"/>
+      <path class="wings" d="M40.9 51.7 L72.5 31.2 L70.3 40.8 L49.2 57.4 L75.7 42.3 L70.6 53.8 L40.9 73.1 Z" fill="#F4F6FA"/>
+      <path class="tail" d="M59.2 64.5 L82.1 83.0 L71.5 83.0 L57.4 72.7 L66.6 83.0 L57.5 83.0 L45.9 73.1 Z" fill="#F4F6FA"/>
+      <path class="spark" filter="url(#sparkBloom)" d="M82.4 25.0 L78.7 34.4 L73.8 37.4 L76.4 28.7 Z" fill="#FF4E2A"/>
+    </g>
+
+    <!-- Flagship Typography Lockup -->
+    <text class="wordmark" x="180" y="482" text-anchor="middle" fill="#F4F6FA" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="22" font-weight="700" letter-spacing="8.5">KESTREL</text>
+    <rect class="divider" x="156" y="495" width="48" height="1.5" rx="0.75" fill="#FF4E2A"/>
+    <text class="subline" x="180" y="517" text-anchor="middle" fill="#8C95A4" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif" font-size="9.5" font-weight="500" letter-spacing="3.2">ANDROID WORKSTATION OS</text>
+
+    <!-- Minimalist Boot Telemetry Bar -->
+    <g class="footer">
+      <rect x="116" y="704" width="128" height="2" rx="1" fill="#1C212C"/>
+      <g clip-path="url(#progressClip)">
+        <rect class="barSweep" x="116" y="704" width="72" height="2" fill="url(#barGrad)"/>
+      </g>
+      <text x="180" y="726" text-anchor="middle" fill="#636D7E" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="8.5" letter-spacing="1.6">DEBIAN 13 · KDE PLASMA 6 · WAYLAND</text>
+    </g>
+  </g>
+</svg>

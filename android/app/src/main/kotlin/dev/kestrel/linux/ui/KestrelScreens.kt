@@ -855,7 +855,16 @@ fun DoctorScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("硬件体检", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = KestrelColors.Titanium)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                KestrelAnimatedMark(
+                    motion = KestrelLogoMotion.BLUEPRINT,
+                    modifier = Modifier.size(34.dp),
+                )
+                Text("硬件体检", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = KestrelColors.Titanium)
+            }
             Text(
                 text = "重新检测",
                 fontSize = 12.sp,

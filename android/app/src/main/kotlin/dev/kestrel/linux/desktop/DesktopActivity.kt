@@ -60,6 +60,7 @@ import dev.kestrel.linux.bridge.KestrelNativeBridge
 import dev.kestrel.linux.system.KestrelAudioBridge
 import dev.kestrel.linux.system.KestrelHostEventBridge
 import dev.kestrel.linux.system.LinuxAppRegistry
+import dev.kestrel.linux.ui.KestrelPureOledBootView
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -118,7 +119,7 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
     private lateinit var surfaceView: SurfaceView
     private lateinit var imeBridgeInput: android.widget.EditText
     private lateinit var touchOverlay: TouchRippleOverlay
-    private lateinit var bootSplashOverlay: LinearLayout
+    private lateinit var bootSplashOverlay: KestrelPureOledBootView
     private lateinit var controlSheet: LinearLayout
     private lateinit var dynamicAppRow: LinearLayout
     private lateinit var imeShortcutBar: HorizontalScrollView
@@ -407,36 +408,8 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
             ),
         )
 
-        // Smooth Cold-Boot Transition Overlay (eliminates black screen wait before first frame)
-        bootSplashOverlay = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#050608"))
-            addView(
-                ImageView(this@DesktopActivity).apply {
-                    setImageResource(R.drawable.ic_kestrel_mark)
-                },
-                LinearLayout.LayoutParams(dp(56), dp(56)).apply { bottomMargin = dp(16) },
-            )
-            addView(
-                TextView(this@DesktopActivity).apply {
-                    text = "KESTREL OS"
-                    setTextColor(Color.parseColor("#F4F6FA"))
-                    textSize = 15f
-                    letterSpacing = 0.14f
-                },
-                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    bottomMargin = dp(6)
-                },
-            )
-            addView(
-                TextView(this@DesktopActivity).apply {
-                    text = "正在启动桌面..."
-                    setTextColor(Color.parseColor("#8C95A4"))
-                    textSize = 12f
-                },
-            )
-        }
+        // Pure OLED Minimalist Boot Cinema (1:1 faithful to kestrel-anim-mobile-pure.svg)
+        bootSplashOverlay = KestrelPureOledBootView(this)
         root.addView(
             bootSplashOverlay,
             FrameLayout.LayoutParams(
@@ -694,6 +667,7 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
             firstFrameRendered = false
             bootSplashOverlay.visibility = View.VISIBLE
             bootSplashOverlay.alpha = 1f
+            bootSplashOverlay.restartAnimation()
             Toast.makeText(
                 this@DesktopActivity,
                 if (portraitMode) "正在切换竖屏桌面 (${targetW}×${targetH})..." else "正在切换横屏桌面 (${targetW}×${targetH})...",

@@ -74,6 +74,7 @@ import dev.kestrel.linux.ui.GarconAppDrawerDialog
 import dev.kestrel.linux.ui.ImmersiveTerminalScreen
 import dev.kestrel.linux.ui.KestrelAboutOverlay
 import dev.kestrel.linux.ui.KestrelOnboardingOverlay
+import dev.kestrel.linux.ui.KestrelPureOledSplashOverlay
 import dev.kestrel.linux.ui.KestrelSettingsDialog
 import dev.kestrel.linux.ui.MorphingGlassDock
 import dev.kestrel.linux.ui.TelemetryAndUsbScreen
@@ -135,6 +136,7 @@ class MainActivity : ComponentActivity() {
                 var showAppDrawerDialog by remember { mutableStateOf(false) }
                 var discoveredApps by remember { mutableStateOf<List<LinuxDesktopApp>>(emptyList()) }
                 var showOnboarding by remember { mutableStateOf(!KestrelApp.instance.prefs.onboardingCompleted) }
+                var showPureSplash by remember { mutableStateOf(true) }
                 var doctorReport by remember {
                     mutableStateOf(
                         KestrelNativeBridge.evaluateDoctor(
@@ -564,6 +566,12 @@ class MainActivity : ComponentActivity() {
                             confirmButton = {
                                 TextButton(onClick = { showCommandPod = false }) { Text("关闭", color = KestrelColors.Steel) }
                             },
+                        )
+                    }
+
+                    if (showPureSplash) {
+                        KestrelPureOledSplashOverlay(
+                            onFinished = { showPureSplash = false },
                         )
                     }
                 }
