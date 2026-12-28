@@ -1,0 +1,67 @@
+name: Build Debian 13 ARM64 OS Image
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "OS image version tag (e.g. 1.0.0)"
+        required: true
+        default: "1.0.0"
+      variant:
+        description: "Image variant to build"
+        type: choice
+        options:
+          - base
+          - full
+        default: "full"
+      publish_release:
+        description: "Attach built image & manifest to GitHub Release"
+        type: boolean
+        default: false
+  schedule:
+    # Monthly reproducible rebuild on the 1st at 03:00 UTC
+    - cron: "0 3 1 * *"
+
+permissions:
+  contents: write
+
+jobs:
+  build-debian13-arm64:
+    name: Build Debian 13 (Trixie, ARM64) Rootfs
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install mmdebstrap & QEMU ARM64 user-static
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mmdebstrap qemu-user-static binfmt-support zstd arch-test
+
+      - name: Build reproducible Debian 13 ARM64 image
+        env:
+          KESTREL_IMAGE_VERSION: ${{ inputs.version || '1.0.0-nightly' }}
+          KESTREL_IMAGE_VARIANT: ${{ inputs.variant || 'full' }}
+        run: |
+          chmod +x os-image/scripts/build_debian13_plasma6.sh
+          sudo -E os-image/scripts/build_debian13_plasma6.sh
+          ls -lh os-image/out/
+
+      - name: Generate SHA256SUMS
+        working-directory: os-image/out
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Upload OS Image Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kestrel-debian13-${{ inputs.variant || 'full' }}-arm64
+          path: os-image/out/*
+          retention-days: 30
+
+      - name: Publish OS Image Release (Optional)
+        if: ${{ inputs.publish_release == true }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: os-v${{ inputs.version }}
+          name: "Kestrel OS Image v${{ inputs.version }} (Debian 13 ARM64)"
+          files: os-image/out/*
+          generate_release_notes: true

@@ -1,25 +1,40 @@
-name: Kestrel CI (Rust + 16KB Alignment Gate + Android + Debian 13)
+name: CI · Rust, 16KB Gate & Android
 
 on:
   push:
     branches: [main]
   pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
 
 jobs:
   rust-workspace:
-    runs-on: ubuntu-latest
+    name: Rust Tests & Lint
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android,aarch64-unknown-linux-gnu
-      - name: Run Rust workspace tests
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Check formatting
+        run: cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+      - name: Run workspace unit & integration tests
         run: cargo test --manifest-path rust/Cargo.toml --workspace
-      - name: Run clippy lint
+      - name: Run Clippy
         run: cargo clippy --manifest-path rust/Cargo.toml --workspace --all-targets -- -D warnings
 
   android-and-16kb-gate:
-    runs-on: ubuntu-latest
+    name: ARM64 16KB Gate & Android Debug APK
+    runs-on: ubuntu-24.04
     needs: rust-workspace
     steps:
       - uses: actions/checkout@v4
@@ -30,22 +45,43 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
-      - name: Setup Android SDK & NDK r27
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Setup Android SDK & NDK
         uses: android-actions/setup-android@v3
-      - name: Install cargo-ndk & build 16KB-aligned libkestrel_hostd.so
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358"
+      - name: Build 16KB-aligned ARM64 NEON native binaries
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+          RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
         run: |
-          cargo install cargo-ndk
+          cargo install cargo-ndk --locked
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
           cargo ndk -t arm64-v8a -p 35 -o android/app/src/main/jniLibs build --manifest-path rust/Cargo.toml -p kestrel-hostd --release
-      - name: Verify 16KB ELF PT_LOAD alignment (Android 15+ Mandatory Gate)
-        run: python3 scripts/verify_16kb_alignment.py android/app/src/main/jniLibs/arm64-v8a
+      - name: Verify 16KB ELF PT_LOAD alignment (Android 15/16 Mandatory)
+        run: |
+          python3 scripts/test_16kb_verifier.py
+          python3 scripts/verify_16kb_alignment.py android/app/src/main/jniLibs/arm64-v8a
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
       - name: Build Android Debug APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Upload Debug APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: kestrel-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
 
-  debian13-image-check:
-    runs-on: ubuntu-latest
+  os-scripts-check:
+    name: OS Image Scripts & ShellCheck
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Validate OS build scripts syntax
-        run: bash -n os-image/scripts/build_debian13_plasma6.sh
+      - name: Syntax & ShellCheck validation
+        run: |
+          bash -n os-image/scripts/build_debian13_plasma6.sh
+          shellcheck -S warning os-image/scripts/build_debian13_plasma6.sh

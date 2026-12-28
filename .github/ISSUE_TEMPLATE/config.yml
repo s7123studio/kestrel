@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 开源讨论区 / 折腾交流 (GitHub Discussions)
+    url: https://github.com/kestrel-linux/kestrel/discussions
+    about: 日常使用提问、KDE 美化分享、玩法交流，来这里聊更轻松
+  - name: 机型兼容性矩阵 (DEVICE_MATRIX.md)
+    url: https://github.com/kestrel-linux/kestrel/blob/main/docs/DEVICE_MATRIX.md
+    about: 提 Issue 前可以先看看你的芯片和机型是否已有实测记录

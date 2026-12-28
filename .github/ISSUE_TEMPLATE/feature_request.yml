@@ -1,0 +1,23 @@
+name: 新想法 / 功能建议
+description: 有什么让你觉得“要是 Kestrel 能做到这个就太爽了”的点子？欢迎随时聊聊
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Kestrel 本身就是从一句“为什么安卓上没有一个真正好用的现代 Linux 工作站”里长出来的。不管你的想法大还是小，我们都很乐意听！
+  - type: textarea
+    id: problem
+    attributes:
+      label: 你现在被什么痛点卡住了？
+      description: 讲讲你在什么场景下（写代码、做实验、接外接屏、折腾外设等）觉得不顺手。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 你理想中的体验是什么样的？
+      description: 如果你参考过 macOS、ChromeOS、SteamOS 或其他开源工具的交互，也欢迎举例！
+    validations:
+      required: true

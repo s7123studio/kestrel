@@ -1,0 +1,92 @@
+name: Release · Build & Publish Kestrel APK
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  release-android:
+    name: Build 16KB Native ARM64 Release APK
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+
+      - name: Setup Android SDK & NDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358"
+
+      - name: Compile 16KB-aligned ARM64 NEON Rust engines
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+          RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
+        run: |
+          cargo install cargo-ndk --locked
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cargo ndk -t arm64-v8a -p 35 -o android/app/src/main/jniLibs build --manifest-path rust/Cargo.toml -p kestrel-hostd --release
+
+      - name: Enforce 16KB ELF PT_LOAD alignment gate
+        run: python3 scripts/verify_16kb_alignment.py android/app/src/main/jniLibs/arm64-v8a
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build APK (Signed Release if keystore secrets configured, else Debug)
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          mkdir -p ../release-out
+          TAG="${GITHUB_REF_NAME:-${{ inputs.tag }}}"
+          if [ -n "${KEYSTORE_BASE64}" ]; then
+            echo "${KEYSTORE_BASE64}" | base64 -d > release.jks
+            ./gradlew :app:assembleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file="$(pwd)/release.jks" \
+              -Pandroid.injected.signing.store.password="${KEYSTORE_PASSWORD}" \
+              -Pandroid.injected.signing.key.alias="${KEY_ALIAS}" \
+              -Pandroid.injected.signing.key.password="${KEY_PASSWORD}"
+            cp app/build/outputs/apk/release/app-release.apk "../release-out/kestrel-${TAG}-arm64-v8a.apk"
+            rm -f release.jks
+          else
+            ./gradlew :app:assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk "../release-out/kestrel-${TAG}-arm64-v8a-debug.apk"
+          fi
+
+      - name: Generate SHA256SUMS
+        working-directory: release-out
+        run: sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          name: "Kestrel ${{ inputs.tag || github.ref_name }}"
+          files: release-out/*
+          generate_release_notes: true
+          draft: false

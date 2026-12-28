@@ -1,0 +1,39 @@
+name: 机型实测上报（共建设备兼容榜）
+description: 分享你的手机在 Kestrel 下的硬件体检评级、Turnip GPU 与 AVF 实测表现
+title: "[Device]: "
+labels: ["device-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        安卓阵营的芯片和厂商系统实在太碎片化了。你的每一份真机实测报告，都会直接帮助下一位同款机型的极客少踩坑，并收录进 `docs/DEVICE_MATRIX.md`！
+  - type: input
+    id: device
+    attributes:
+      label: 手机型号与 SoC
+      placeholder: 例如：vivo X90 Pro+ (Snapdragon 8 Gen 2 / Adreno 740)
+    validations:
+      required: true
+  - type: input
+    id: rom
+    attributes:
+      label: 系统版本与 Root 状态
+      placeholder: 例如：Android 16 (OriginOS 6) · 未 Root
+    validations:
+      required: true
+  - type: dropdown
+    id: gpu
+    attributes:
+      label: 硬件 GPU 加速（Turnip / Zink）实测结果
+      options:
+        - "正常可用（Vulkan + Zink 3D 流畅）"
+        - "部分可用（有小瑕疵，下方备注）"
+        - "不可用（回退到软件渲染）"
+        - "未测试"
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: 补充体验与小贴士
+      placeholder: 例如：16KB 页对齐通过、外接 4K 屏正常、某某设置需要手动开启等……

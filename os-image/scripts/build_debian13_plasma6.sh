@@ -2,76 +2,88 @@
 set -euo pipefail
 
 # Kestrel Debian 13 (Trixie, ARM64) Reproducible OS Image Builder
-# Requires: mmdebstrap, qemu-user-static, zstd, qemu-img (run on Linux/WSL2/GitHub Actions)
+# Supports:
+#   KESTREL_IMAGE_VARIANT=base  -> minimal rootfs tarball (debian13-trixie-arm64-base.tgz)
+#   KESTREL_IMAGE_VARIANT=full  -> complete KDE Plasma 6.3 Wayland + Chromium 156 + Hardware Bridges (.tar.zst)
+# Requires: mmdebstrap, qemu-user-static, zstd (run on Linux / WSL2 / GitHub Actions)
 
 ARCH="arm64"
 SUITE="trixie"
-VERSION="${KESTREL_IMAGE_VERSION:-1.0.0-alpha.1}"
+VERSION="${KESTREL_IMAGE_VERSION:-1.0.0}"
+VARIANT="${KESTREL_IMAGE_VARIANT:-full}"
+MIRROR="${KESTREL_DEBIAN_MIRROR:-http://deb.debian.org/debian}"
 OUT_DIR="$(cd "$(dirname "$0")/.." && pwd)/out"
-ROOTFS_TAR="${OUT_DIR}/kestrel-debian13-plasma6-${VERSION}-${ARCH}.tar.zst"
-QCOW2_IMG="${OUT_DIR}/kestrel-debian13-plasma6-${VERSION}-${ARCH}.qcow2"
 MANIFEST="${OUT_DIR}/manifest.json"
 
 mkdir -p "${OUT_DIR}"
 
 BASE_PACKAGES=(
-  systemd systemd-sysv dbus dbus-user-session sudo ca-certificates curl wget gnupg
-  openssh-server avahi-daemon iproute2 iputils-ping net-tools procps htop tmux git vim neovim
-  zsh bash-completion locales tzdata fonts-noto-cjk fonts-noto-color-emoji fonts-jetbrains-mono
+  ca-certificates curl wget gnupg sudo locales tzdata
+  iproute2 iputils-ping net-tools procps htop tmux git neovim
+  openssh-server adb python3 python3-dbus python3-gi fastfetch
 )
 
 PLASMA6_PACKAGES=(
-  plasma-desktop plasma-workspace kwin-wayland xwayland breeze breeze-icon-theme breeze-gtk-theme
-  konsole dolphin systemsettings fcitx5 fcitx5-chinese-addons pipewire pipewire-pulse wireplumber
-  mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools wayland-utils
+  xvfb xdotool dbus-x11 wl-clipboard
+  plasma-desktop plasma-workspace kwin-wayland xwayland
+  breeze breeze-icon-theme breeze-gtk-theme
+  konsole dolphin systemsettings kinfocenter
+  kwin-addons plasma-widgets-addons plasma-wallpapers-addons plasma-runners-addons
+  kio-extras ffmpegthumbs kdegraphics-thumbnailers kde-spectacle okular
+  chromium chromium-l10n kate plasma-systemmonitor gwenview ark kcalc
+  pulseaudio pulseaudio-utils libpipewire-0.3-common
+  mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools mesa-utils wayland-utils
+  fonts-noto-cjk fonts-jetbrains-mono fonts-noto-color-emoji
 )
 
-INCLUDE_CSV="$(IFS=,; echo "${BASE_PACKAGES[*]},${PLASMA6_PACKAGES[*]}")"
+if [ "${VARIANT}" = "base" ]; then
+  INCLUDE_CSV="$(IFS=,; echo "${BASE_PACKAGES[*]}")"
+  OUT_FILE="${OUT_DIR}/debian13-trixie-arm64-base.tgz"
+else
+  INCLUDE_CSV="$(IFS=,; echo "${BASE_PACKAGES[*]},${PLASMA6_PACKAGES[*]}")"
+  OUT_FILE="${OUT_DIR}/kestrel-debian13-plasma6-${VERSION}-${ARCH}.tar.zst"
+fi
 
-echo "[kestrel-os] Building Debian ${SUITE} (${ARCH}) + KDE Plasma 6 Wayland..."
+echo "[kestrel-os] Building Debian ${SUITE} (${ARCH}) variant=${VARIANT} version=${VERSION}..."
 mmdebstrap \
   --architectures="${ARCH}" \
   --variant=minbase \
   --include="${INCLUDE_CSV}" \
-  --customize-hook='chroot "$1" useradd -m -s /bin/zsh -G sudo,video,render,audio,plugdev kestrel || true' \
-  --customize-hook='echo "kestrel ALL=(ALL) NOPASSWD:ALL" > "$1/etc/sudoers.d/kestrel"' \
-  --customize-hook='chmod 0440 "$1/etc/sudoers.d/kestrel"' \
   --customize-hook='echo "kestrel" > "$1/etc/hostname"' \
-  --customize-hook='mkdir -p "$1/etc/kestrel" "$1/run/kestrel"' \
-  --customize-hook='printf "KESTREL_OS_VERSION=%s\nKESTREL_DESKTOP=plasma6-wayland\n" "'"${VERSION}"'" > "$1/etc/kestrel/release"' \
-  --customize-hook='chroot "$1" systemctl disable baloo_file.service || true' \
+  --customize-hook='mkdir -p "$1/etc/kestrel" "$1/run/kestrel" "$1/mnt/android"' \
+  --customize-hook='printf "KESTREL_OS_VERSION=%s\nKESTREL_VARIANT=%s\nKESTREL_DESKTOP=plasma6-wayland\n" "'"${VERSION}"'" "'"${VARIANT}"'" > "$1/etc/kestrel/release"' \
+  --customize-hook='sed -i "s/^# *zh_CN.UTF-8 UTF-8/zh_CN.UTF-8 UTF-8/" "$1/etc/locale.gen" || true' \
+  --customize-hook='chroot "$1" locale-gen || true' \
   "${SUITE}" \
-  "${ROOTFS_TAR}" \
-  "http://deb.debian.org/debian"
+  "${OUT_FILE}" \
+  "${MIRROR}"
 
-SHA256="$(sha256sum "${ROOTFS_TAR}" | awk '{print $1}')"
-SIZE_BYTES="$(stat -c%s "${ROOTFS_TAR}")"
+SHA256="$(sha256sum "${OUT_FILE}" | awk '{print $1}')"
+SIZE_BYTES="$(stat -c%s "${OUT_FILE}")"
+OUT_BASENAME="$(basename "${OUT_FILE}")"
 
 cat > "${MANIFEST}" <<EOF
 {
   "distro": "Debian",
   "release": "13 (Trixie)",
-  "arch": "arm64",
+  "arch": "${ARCH}",
+  "variant": "${VARIANT}",
   "version": "${VERSION}",
   "desktop_env": "KDE Plasma 6 Wayland",
+  "browser": "Chromium",
   "page_size_aligned_kb": 16,
+  "filename": "${OUT_BASENAME}",
   "rootfs_sha256": "${SHA256}",
   "rootfs_size_bytes": ${SIZE_BYTES},
-  "apt_repo_url": "https://apt.kestrel.dev/debian",
   "mirrors": [
-    {
-      "name": "Cloudflare R2 Global",
-      "region": "global",
-      "url": "https://dl.kestrel.dev/images/kestrel-debian13-plasma6-${VERSION}-${ARCH}.tar.zst"
-    },
     {
       "name": "GitHub Releases",
       "region": "global",
-      "url": "https://github.com/kestrel-linux/kestrel/releases/download/v${VERSION}/kestrel-debian13-plasma6-${VERSION}-${ARCH}.tar.zst"
+      "url": "https://github.com/kestrel-linux/kestrel/releases/download/os-v${VERSION}/${OUT_BASENAME}"
     }
   ]
 }
 EOF
 
-echo "[kestrel-os] Built ${ROOTFS_TAR} (sha256=${SHA256})"
+echo "[kestrel-os] Built ${OUT_FILE} (sha256=${SHA256}, size=${SIZE_BYTES} bytes)"
 echo "[kestrel-os] Manifest written to ${MANIFEST}"

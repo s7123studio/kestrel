@@ -1,0 +1,44 @@
+name: 遇到问题 / Bug 反馈
+description: 在使用 Kestrel 时遇到了闪退、卡顿、显示异常或功能失效？告诉我们，我们一起修好它
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢你花时间反馈问题！如果方便，建议在 Kestrel App 里点 **「设置 → 导出诊断包」** 或 **「关于 → 复制环境信息」**，能帮我们省去大量猜谜时间，更快定位根因。
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: 发生了什么？
+      description: 用最直白的话描述你遇到了什么现象，以及你原本期望它怎么表现。
+      placeholder: 例如：在横屏桌面下双指缩放后，点击左下角开始菜单位置偏了一点……
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎么复现？
+      placeholder: |
+        1. 打开 Kestrel 进入 Plasma 6 桌面
+        2. 打开 ……
+        3. 点击 …… 后出现问题
+    validations:
+      required: true
+  - type: textarea
+    id: env
+    attributes:
+      label: 设备与环境信息
+      description: 直接粘贴「关于 Kestrel → 复制环境信息」的内容，或者手动写一下机型和系统版本即可。
+      placeholder: |
+        机型：例如 vivo X90 Pro+ / 小米 14 / Pixel 9
+        系统：Android 16 (OriginOS / HyperOS / 原生)
+        是否已 Root：否 / 是
+        Kestrel 版本：v1.0.0
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 截图或诊断日志（可选但非常有帮助）
+      description: 可以直接把截屏或导出的诊断 `.zip` 拖进这个输入框。
