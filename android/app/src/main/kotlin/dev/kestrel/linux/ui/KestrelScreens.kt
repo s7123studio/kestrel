@@ -570,80 +570,13 @@ fun CockpitScreen(
         )
     }
 
-    // Modal 3: Built-in /home File Browser (OEM SAF fallback)
+    // Full-Screen Native /home File Explorer
     if (showHomeBrowser) {
-        var currentDir by remember { mutableStateOf(homeDir) }
-        val entries = remember(currentDir) {
-            currentDir.listFiles()?.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() }).orEmpty()
-        }
-        AlertDialog(
-            onDismissRequest = { showHomeBrowser = false },
-            containerColor = Color(0xFF0E1015),
-            title = {
-                Column {
-                    Text("/home 文件管理", color = KestrelColors.Titanium, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        currentDir.absolutePath.removePrefix(homeDir.absolutePath).ifBlank { "/" },
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        color = KestrelColors.Muted,
-                    )
-                }
-            },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(300.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    if (currentDir != homeDir) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { currentDir = currentDir.parentFile ?: homeDir }
-                                .padding(vertical = 8.dp),
-                        ) {
-                            Text("← 返回上级目录", fontSize = 13.sp, color = KestrelColors.Vermilion)
-                        }
-                    }
-                    if (entries.isEmpty()) {
-                        Text("目录为空（可从微信/相册通过系统分享直接发送到 /home/Inbox）", fontSize = 12.sp, color = KestrelColors.Muted)
-                    } else {
-                        entries.forEach { file ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(Color(0xFF141820))
-                                    .clickable {
-                                        if (file.isDirectory) currentDir = file else onExportHomeFile(file)
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 9.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = if (file.isDirectory) "${file.name}/" else file.name,
-                                    fontSize = 12.5.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = if (file.isDirectory) KestrelColors.Mint else KestrelColors.Titanium,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(
-                                    text = if (file.isDirectory) "进入" else "${(file.length() / 1024).coerceAtLeast(1)}KB · 导出",
-                                    fontSize = 11.sp,
-                                    color = KestrelColors.Muted,
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showHomeBrowser = false }) { Text("关闭", color = KestrelColors.Titanium) }
-            },
+        KestrelHomeFilesOverlay(
+            homeDir = homeDir,
+            onDismiss = { showHomeBrowser = false },
+            onExportHomeFile = onExportHomeFile,
+            onCopyPath = onCopyText,
         )
     }
 }

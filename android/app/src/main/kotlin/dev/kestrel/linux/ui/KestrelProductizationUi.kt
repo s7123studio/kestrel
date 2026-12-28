@@ -1,13 +1,17 @@
 package dev.kestrel.linux.ui
 
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
+import android.webkit.MimeTypeMap
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,8 +61,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -72,6 +80,9 @@ import dev.kestrel.linux.ui.theme.KestrelColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 /**
@@ -760,5 +771,394 @@ private fun SettingToggleRow(label: String, checked: Boolean, onCheckedChange: (
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(checkedTrackColor = KestrelColors.Vermilion),
         )
+    }
+}
+
+/**
+ * Full-Screen Native MD3 `/home` File Explorer:
+ * - Breadcrumb path bar + live search + hidden dotfiles toggle (off by default for calm clarity)
+ * - New Folder creation + File type badges + exact size & modified timestamp
+ * - MD3 Bottom Sheet per file: Open with Android App, System Share, Export to Downloads, Copy Linux Path, Delete
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun KestrelHomeFilesOverlay(
+    homeDir: File,
+    onDismiss: () -> Unit,
+    onExportHomeFile: (File) -> Unit,
+    onCopyPath: (String, String) -> Unit,
+) {
+    val ctx = LocalContext.current
+    var currentDir by remember { mutableStateOf(homeDir) }
+    var showHidden by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var refreshTick by remember { mutableIntStateOf(0) }
+    var selectedFile by remember { mutableStateOf<File?>(null) }
+    var showNewFolderDialog by remember { mutableStateOf(false) }
+    var newFolderName by remember { mutableStateOf("") }
+
+    val dateFmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
+
+    fun formatSize(bytes: Long): String = when {
+        bytes < 1024L -> "${bytes} B"
+        bytes < 1024L * 1024L -> "${bytes / 1024L} KB"
+        else -> String.format(Locale.US, "%.1f MB", bytes / (1024f * 1024f))
+    }
+
+    fun openOrShare(file: File, share: Boolean) {
+        runCatching {
+            val uri = FileProvider.getUriForFile(ctx, "dev.kestrel.linux.fileprovider", file)
+            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
+            val intent = if (share) {
+                Intent(Intent.ACTION_SEND).apply {
+                    type = mime
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            } else {
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, mime)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+            }
+            ctx.startActivity(Intent.createChooser(intent, if (share) "分享 ${file.name}" else "打开 ${file.name}"))
+        }.onFailure {
+            Toast.makeText(ctx, "无法调用手机应用打开该文件", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val entries = remember(currentDir, showHidden, searchQuery, refreshTick) {
+        val q = searchQuery.trim().lowercase()
+        currentDir.listFiles()
+            ?.filter { f ->
+                (showHidden || !f.name.startsWith(".")) &&
+                    (q.isEmpty() || f.name.lowercase().contains(q))
+            }
+            ?.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() })
+            .orEmpty()
+    }
+
+    val relSegments = remember(currentDir) {
+        val rel = currentDir.absolutePath.removePrefix(homeDir.absolutePath).trim('/')
+        if (rel.isEmpty()) emptyList() else rel.split('/')
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF050608))
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // Top Bar
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "← 返回",
+                        fontSize = 14.sp,
+                        color = KestrelColors.Steel,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable {
+                                if (currentDir != homeDir) {
+                                    currentDir = currentDir.parentFile ?: homeDir
+                                } else {
+                                    onDismiss()
+                                }
+                            }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
+                    Text("/home 文件", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Titanium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = if (showHidden) "隐藏:开" else "隐藏:关",
+                            fontSize = 11.5.sp,
+                            color = if (showHidden) KestrelColors.Mint else KestrelColors.Steel,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF12161F))
+                                .border(0.5.dp, Color(0xFF242B38), RoundedCornerShape(8.dp))
+                                .clickable { showHidden = !showHidden }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                        Text(
+                            text = "+ 目录",
+                            fontSize = 11.5.sp,
+                            color = KestrelColors.Titanium,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF12161F))
+                                .border(0.5.dp, Color(0xFF242B38), RoundedCornerShape(8.dp))
+                                .clickable { showNewFolderDialog = true }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+
+                // Interactive Breadcrumb Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = "/home",
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (relSegments.isEmpty()) KestrelColors.Vermilion else KestrelColors.Steel,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFF10141C))
+                            .clickable { currentDir = homeDir }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                    relSegments.forEachIndexed { idx, seg ->
+                        Text("›", fontSize = 12.sp, color = KestrelColors.Muted)
+                        val isLast = idx == relSegments.lastIndex
+                        Text(
+                            text = seg,
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = if (isLast) KestrelColors.Vermilion else KestrelColors.Steel,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFF10141C))
+                                .clickable {
+                                    var target = homeDir
+                                    for (i in 0..idx) target = File(target, relSegments[i])
+                                    if (target.exists()) currentDir = target
+                                }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+
+                // Live File Search
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("搜索当前目录文件...", fontSize = 13.sp, color = KestrelColors.Muted) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = KestrelColors.Vermilion,
+                        unfocusedBorderColor = Color(0xFF222834),
+                        focusedTextColor = KestrelColors.Titanium,
+                        unfocusedTextColor = KestrelColors.Titanium,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                // File & Directory List
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (entries.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = if (searchQuery.isNotBlank()) "未找到匹配的文件" else "当前目录为空\n可从微信/相册通过系统分享发送文件至 /home/Inbox",
+                                fontSize = 13.sp,
+                                color = KestrelColors.Muted,
+                                lineHeight = 20.sp,
+                            )
+                        }
+                    } else {
+                        entries.forEach { file ->
+                            val isDir = file.isDirectory
+                            val ext = file.extension.uppercase().take(4).ifBlank { "FILE" }
+                            val badgeColor = when {
+                                isDir -> KestrelColors.Mint
+                                ext in setOf("PNG", "JPG", "JPEG", "WEBP", "SVG") -> Color(0xFF60A5FA)
+                                ext in setOf("SH", "PY", "KT", "RS", "JS", "TS") -> KestrelColors.Vermilion
+                                else -> KestrelColors.Steel
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color(0xFF0C0F15))
+                                    .border(0.5.dp, Color(0xFF1E2430), RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        if (isDir) currentDir = file else selectedFile = file
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 11.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(badgeColor.copy(alpha = 0.14f)),
+                                ) {
+                                    Text(
+                                        text = if (isDir) "DIR" else ext,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        color = badgeColor,
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = file.name,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = KestrelColors.Titanium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val sub = if (isDir) {
+                                        val count = file.listFiles()?.count { showHidden || !it.name.startsWith(".") } ?: 0
+                                        "$count 项 · ${dateFmt.format(Date(file.lastModified()))}"
+                                    } else {
+                                        "${formatSize(file.length())} · ${dateFmt.format(Date(file.lastModified()))}"
+                                    }
+                                    Text(sub, fontSize = 11.sp, color = KestrelColors.Muted)
+                                }
+                                Text(
+                                    text = if (isDir) "›" else "⋯",
+                                    fontSize = 16.sp,
+                                    color = KestrelColors.Steel,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Per-File Action Bottom Sheet
+            val target = selectedFile
+            if (target != null) {
+                val linuxPath = "/home" + target.absolutePath.removePrefix(homeDir.absolutePath)
+                ModalBottomSheet(
+                    onDismissRequest = { selectedFile = null },
+                    containerColor = Color(0xFF0C0E13),
+                    contentColor = KestrelColors.Titanium,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(target.name, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = KestrelColors.Titanium)
+                        Text(linuxPath, fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Muted)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        TactileActionButton(
+                            label = "用手机应用打开",
+                            primary = true,
+                            onClick = {
+                                selectedFile = null
+                                openOrShare(target, share = false)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TactileActionButton(
+                            label = "系统分享",
+                            onClick = {
+                                selectedFile = null
+                                openOrShare(target, share = true)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TactileActionButton(
+                            label = "导出至 Download/Kestrel",
+                            onClick = {
+                                selectedFile = null
+                                onExportHomeFile(target)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TactileActionButton(
+                            label = "复制 Linux 路径",
+                            onClick = {
+                                selectedFile = null
+                                onCopyPath("文件路径", linuxPath)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        TactileActionButton(
+                            label = "删除文件",
+                            danger = true,
+                            onClick = {
+                                target.delete()
+                                selectedFile = null
+                                refreshTick++
+                                Toast.makeText(ctx, "已删除 ${target.name}", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+
+            if (showNewFolderDialog) {
+                AlertDialog(
+                    onDismissRequest = { showNewFolderDialog = false },
+                    containerColor = Color(0xFF0E1015),
+                    title = { Text("新建文件夹", color = KestrelColors.Titanium, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+                    text = {
+                        OutlinedTextField(
+                            value = newFolderName,
+                            onValueChange = { newFolderName = it },
+                            placeholder = { Text("例如 projects", color = KestrelColors.Muted) },
+                            singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = KestrelColors.Vermilion,
+                                unfocusedBorderColor = Color(0xFF282E3A),
+                                focusedTextColor = KestrelColors.Titanium,
+                                unfocusedTextColor = KestrelColors.Titanium,
+                            ),
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                val clean = newFolderName.trim().replace("/", "")
+                                if (clean.isNotEmpty()) {
+                                    File(currentDir, clean).mkdirs()
+                                    refreshTick++
+                                }
+                                newFolderName = ""
+                                showNewFolderDialog = false
+                            },
+                        ) {
+                            Text("创建", color = KestrelColors.Vermilion)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showNewFolderDialog = false }) { Text("取消", color = KestrelColors.Steel) }
+                    },
+                )
+            }
+        }
     }
 }
