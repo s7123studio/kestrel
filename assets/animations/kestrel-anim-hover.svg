@@ -8,7 +8,7 @@
       </feMerge>
     </filter>
     <style>
-      /* Real Kestrel falcon head-stabilization: head/blade stays rock-steady while wings & tail feather in the wind */
+      /* Real Kestrel falcon head-stabilization: head stays rock-steady while wings and tail feather in the wind */
       .blade {
         transform-origin: 32px 55px;
         animation: headLock 3.2s ease-in-out infinite;
