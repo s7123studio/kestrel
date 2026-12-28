@@ -37,8 +37,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -159,6 +163,20 @@ class MainActivity : ComponentActivity() {
                 val proxyEnabled by containerRuntime.proxyEnabled.collectAsState()
                 val proxyEndpoint by containerRuntime.proxyEndpoint.collectAsState()
                 val sshdRunning by containerRuntime.sshdRunning.collectAsState()
+
+                // Auto-refresh Hardware Doctor on returning from Settings (e.g. after notification wireless pairing)
+                val lifecycleOwner = LocalLifecycleOwner.current
+                DisposableEffect(lifecycleOwner) {
+                    val obs = LifecycleEventObserver { _, event ->
+                        if (event == Lifecycle.Event.ON_RESUME) {
+                            doctorReport = KestrelNativeBridge.evaluateDoctor(
+                                HardwareProbeCollector.collect(this@MainActivity),
+                            )
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(obs)
+                    onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+                }
 
                 // Live telemetry, listening ports & real Plasma 6 framebuffer thumbnail sampler
                 LaunchedEffect(selectedTab, runMode) {

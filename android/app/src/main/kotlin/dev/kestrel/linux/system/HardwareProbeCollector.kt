@@ -44,6 +44,10 @@ object HardwareProbeCollector {
         val ppkMonitorDisabled = runCatching {
             Settings.Global.getInt(context.contentResolver, "settings_enable_monitor_phantom_procs", 1) == 0
         }.getOrDefault(false)
+        val adbPaired = runCatching {
+            dev.kestrel.linux.KestrelApp.instance.prefs.wirelessAdbPaired ||
+                File(context.filesDir, "instances/default/home/.android/adbkey").exists()
+        }.getOrDefault(false)
 
         return HardwareProbeInput(
             deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}",
@@ -53,7 +57,7 @@ object HardwareProbeCollector {
             pageSizeBytes = pageSize,
             totalRamMb = memInfo.totalMem / (1024L * 1024L),
             freeStorageMb = freeStorageMb,
-            hasAdbWireless = ppkMonitorDisabled,
+            hasAdbWireless = adbPaired || ppkMonitorDisabled,
             hasShizuku = adbMgr.detectShizukuInstalled(),
             hasRoot = hasRoot,
             avfSupportedHw = avf.hwSupported,

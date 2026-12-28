@@ -49,4 +49,8 @@ class KestrelPreferences(context: Context) {
     var sshdEnabled: Boolean
         get() = prefs.getBoolean("sshd_enabled", false)
         set(value) = prefs.edit().putBoolean("sshd_enabled", value).apply()
+
+    var wirelessAdbPaired: Boolean
+        get() = prefs.getBoolean("wireless_adb_paired", false)
+        set(value) = prefs.edit().putBoolean("wireless_adb_paired", value).apply()
 }

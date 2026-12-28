@@ -960,20 +960,52 @@ fun DoctorScreen(
             }
         }
 
-        // Zero-Leave Notification Direct-Reply Wireless Debugging Pairing (NO useless in-app TextField!)
+        // Zero-Leave Notification Direct-Reply Wireless Debugging Pairing (shows Paired state once completed!)
+        val alreadyPaired = remember(report) {
+            runCatching {
+                dev.kestrel.linux.KestrelApp.instance.prefs.wirelessAdbPaired ||
+                    java.io.File(dev.kestrel.linux.KestrelApp.instance.containerRuntime.homeDir, ".android/adbkey").exists()
+            }.getOrDefault(false)
+        }
         InstrumentPlate {
-            Text("无线调试配对", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Titanium)
-            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("无线调试配对", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Titanium)
+                if (alreadyPaired) {
+                    Text(
+                        text = "✓ 已配对",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = KestrelColors.Mint,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0x1A2EE59D))
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Android 切离设置弹窗会使配对码立即失效。点击下方按钮后，Kestrel 将在后台监听配对端口，你在系统设置打开配对码弹窗时，直接下拉通知栏输入 6 位配对码即可完成握手。",
+                text = if (alreadyPaired) {
+                    "本机已完成无线调试配对，无需重复操作。若系统重置过授权，可点击下方重新配对。"
+                } else {
+                    "Android 切离设置弹窗会使配对码立即失效。点击下方按钮后，Kestrel 将在后台监听配对端口，你在系统设置打开配对码弹窗时，直接下拉通知栏输入 6 位配对码即可完成握手。"
+                },
                 fontSize = 12.sp,
                 color = KestrelColors.Steel,
                 lineHeight = 18.sp,
             )
             Spacer(modifier = Modifier.height(12.dp))
             TactileActionButton(
-                label = if (hasShizuku) "检测到 Shizuku · 也可走通知栏无线配对" else "开启通知栏无线配对并跳转设置",
-                primary = true,
+                label = when {
+                    alreadyPaired -> "重新配对无线调试"
+                    hasShizuku -> "检测到 Shizuku · 也可走通知栏无线配对"
+                    else -> "开启通知栏无线配对并跳转设置"
+                },
+                primary = !alreadyPaired,
                 onClick = onStartNotificationPairing,
                 modifier = Modifier.fillMaxWidth(),
             )

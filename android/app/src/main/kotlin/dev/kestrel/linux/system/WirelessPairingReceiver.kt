@@ -14,6 +14,7 @@ import dev.kestrel.linux.adb.AdbServiceEndpoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 /**
  * Zero-Leave Android 11–16 Wireless Debugging Notification Direct-Reply Pairing (Shizuku pattern):
@@ -123,18 +124,26 @@ class WirelessPairingReceiver : BroadcastReceiver() {
 
         val pendingResult = goAsync()
         KestrelApp.instance.appScope.launch(Dispatchers.IO) {
+            var ok = false
+            var detail = "配对超时或配对码已失效，请重新获取 6 位配对码"
             try {
-                val (ok, detail) = runRealAdbPair(context, host, port, code)
+                val res = runRealAdbPair(context, host, port, code)
+                ok = res.first
+                detail = res.second
+            } catch (e: Throwable) {
+                ok = false
+                detail = "配对异常: ${e.message}"
+            } finally {
                 nm.notify(
                     NOTIFICATION_ID,
                     NotificationCompat.Builder(context, CHANNEL_ID)
                         .setSmallIcon(R.drawable.ic_kestrel_mark)
                         .setContentTitle(if (ok) "✓ 无线调试配对成功" else "无线调试配对失败")
                         .setContentText(detail)
+                        .setOngoing(false)
                         .setAutoCancel(true)
                         .build(),
                 )
-            } finally {
                 pendingResult.finish()
             }
         }
@@ -175,17 +184,25 @@ class WirelessPairingReceiver : BroadcastReceiver() {
                     put("LD_LIBRARY_PATH", context.applicationInfo.nativeLibraryDir)
                     put("PROOT_TMP_DIR", tmpDir.absolutePath)
                     put("PROOT_NO_SECCOMP", "1")
+                    put("ANDROID_ADB_SERVER_PORT", "5038")
                     if (loaderPath.exists()) put("PROOT_LOADER", loaderPath.absolutePath)
                 }
                 redirectErrorStream(true)
             }.start()
-            val output = proc.inputStream.bufferedReader().readText().trim()
-            val rc = proc.waitFor()
+            runCatching { proc.outputStream.close() }
+            val finished = proc.waitFor(8, TimeUnit.SECONDS)
+            if (!finished) {
+                runCatching { proc.destroyForcibly() }
+                return false to "握手超时（配对码可能已刷新，请留在配对弹窗内重试）"
+            }
+            val output = runCatching { proc.inputStream.bufferedReader().readText().trim() }.getOrDefault("")
+            val rc = proc.exitValue()
             val paired = rc == 0 && output.contains("Successfully paired", ignoreCase = true)
             if (paired) {
-                true to "已配对 $host:$port · 可在开发者选项中看到 Kestrel 设备"
+                runCatching { KestrelApp.instance.prefs.wirelessAdbPaired = true }
+                true to "已配对 $host:$port · 后续无需重复配对"
             } else {
-                false to (output.lineSequence().lastOrNull()?.take(80) ?: "握手超时或配对码已失效 (rc=$rc)")
+                false to (output.lineSequence().lastOrNull { it.isNotBlank() }?.take(80) ?: "握手失败或配对码已失效 (rc=$rc)")
             }
         }.getOrElse { e ->
             false to "配对异常: ${e.message}"
