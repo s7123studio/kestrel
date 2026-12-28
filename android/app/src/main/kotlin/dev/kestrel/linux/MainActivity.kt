@@ -396,7 +396,13 @@ class MainActivity : ComponentActivity() {
                                 onStartNotificationPairing = {
                                     startZeroLeaveWirelessPairing()
                                 },
-                                onApplyFix = { action -> handleDoctorFix(action) },
+                                onApplyFix = { action ->
+                                    handleDoctorFix(action) {
+                                        doctorReport = KestrelNativeBridge.evaluateDoctor(
+                                            HardwareProbeCollector.collect(this@MainActivity),
+                                        )
+                                    }
+                                },
                             )
 
                             2 -> TelemetryAndUsbScreen(
@@ -687,7 +693,7 @@ class MainActivity : ComponentActivity() {
         }.getOrDefault("127.0.0.1")
     }
 
-    private fun handleDoctorFix(action: String) {
+    private fun handleDoctorFix(action: String, onDoneRefresh: () -> Unit = {}) {
         when (action) {
             "request_ignore_battery_opt" -> {
                 runCatching {
@@ -699,10 +705,117 @@ class MainActivity : ComponentActivity() {
                     startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                 }
             }
-            "open_wireless_adb_wizard", "disable_phantom_process_killer", "grant_avf_via_adb" -> {
+            "open_wireless_adb_wizard" -> {
                 startZeroLeaveWirelessPairing()
             }
+            "disable_phantom_process_killer", "grant_avf_via_adb" -> {
+                val alreadyPaired = KestrelApp.instance.prefs.wirelessAdbPaired ||
+                    File(containerRuntime.homeDir, ".android/adbkey").exists()
+                if (!alreadyPaired) {
+                    startZeroLeaveWirelessPairing()
+                    return
+                }
+                val cmds = if (action == "grant_avf_via_adb") {
+                    WirelessAdbManager.avfGrantCommands(packageName)
+                } else {
+                    listOf(
+                        "device_config set_sync_disabled_for_tests persistent",
+                        "device_config put activity_manager max_phantom_processes 2147483647",
+                        "settings put global settings_enable_monitor_phantom_procs 0",
+                    )
+                }
+                val label = if (action == "grant_avf_via_adb") "AVF 虚拟机权限" else "后台子进程限制（PPK）"
+                Toast.makeText(this, "正在通过已配对的无线 ADB 解除 $label...", Toast.LENGTH_SHORT).show()
+                lifecycleScope.launch(Dispatchers.IO) {
+                    if (wirelessAdbManager.connectEndpoint.value == null) {
+                        wirelessAdbManager.startDiscovery()
+                        repeat(20) {
+                            if (wirelessAdbManager.connectEndpoint.value != null) return@repeat
+                            delay(150L)
+                        }
+                    }
+                    val ep = wirelessAdbManager.connectEndpoint.value
+                    if (ep == null) {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(
+                                this@MainActivity,
+                                "未发现无线调试连接端口：请先在「开发者选项」开启「无线调试」开关后再点修复",
+                                Toast.LENGTH_LONG,
+                            ).show()
+                        }
+                        return@launch
+                    }
+                    val (ok, msg) = runWirelessAdbShellCommands(ep.host, ep.port, cmds, label)
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                        if (ok) onDoneRefresh()
+                    }
+                }
+            }
             else -> Toast.makeText(this, "正在执行修复: $action", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun runWirelessAdbShellCommands(
+        host: String,
+        port: Int,
+        shellCommands: List<String>,
+        label: String,
+    ): Pair<Boolean, String> {
+        val adbInGuest = File(containerRuntime.rootfsDir, "usr/bin/adb")
+        if (!adbInGuest.exists()) {
+            return false to "容器内尚未安装 adb 工具"
+        }
+        val prootBin = File(applicationInfo.nativeLibraryDir, "libproot.so")
+        val loaderPath = File(applicationInfo.nativeLibraryDir, "libproot_loader.so")
+        val tmpDir = File(filesDir, "instances/default/tmp").apply { mkdirs() }
+        val joined = shellCommands.joinToString("; ")
+        val script = "/usr/bin/adb connect $host:$port && /usr/bin/adb -s $host:$port shell \"$joined\""
+        val args = mutableListOf(
+            prootBin.absolutePath,
+            "--link2symlink",
+            "-0",
+            "-r", containerRuntime.rootfsDir.absolutePath,
+            "-b", "/dev",
+            "-b", "/proc",
+            "-b", "/sys",
+            "-b", "/system",
+            "-b", "/apex",
+            "-b", "${containerRuntime.homeDir.absolutePath}:/home",
+            "-w", "/home",
+            "/bin/bash",
+            "-c",
+            script,
+        )
+        return runCatching {
+            val proc = ProcessBuilder(args).apply {
+                environment().apply {
+                    put("HOME", "/home")
+                    put("USER", "root")
+                    put("PATH", "/usr/local/bin:/usr/bin:/bin")
+                    put("LD_LIBRARY_PATH", applicationInfo.nativeLibraryDir)
+                    put("PROOT_TMP_DIR", tmpDir.absolutePath)
+                    put("PROOT_NO_SECCOMP", "1")
+                    put("ANDROID_ADB_SERVER_PORT", "5038")
+                    if (loaderPath.exists()) put("PROOT_LOADER", loaderPath.absolutePath)
+                }
+                redirectErrorStream(true)
+            }.start()
+            runCatching { proc.outputStream.close() }
+            val finished = proc.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)
+            if (!finished) {
+                runCatching { proc.destroyForcibly() }
+                return false to "无线 ADB 连接超时，请确认无线调试已开启"
+            }
+            val out = runCatching { proc.inputStream.bufferedReader().readText().trim() }.getOrDefault("")
+            val rc = proc.exitValue()
+            if (rc == 0 && !out.contains("failed to connect", ignoreCase = true)) {
+                true to "✓ 已成功修复 $label"
+            } else {
+                false to (out.lineSequence().lastOrNull { it.isNotBlank() }?.take(80) ?: "执行失败 (rc=$rc)")
+            }
+        }.getOrElse { e ->
+            false to "无线 ADB 执行异常: ${e.message}"
         }
     }
 
