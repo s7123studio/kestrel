@@ -167,8 +167,9 @@ class MainActivity : ComponentActivity() {
                             val running = withContext(Dispatchers.IO) { containerRuntime.isDesktopRunning() }
                             desktopRunning = running
                             if (running) {
+                                // Crisp 960px balanced preview (4x sharper than 480x270; preserves portrait & landscape aspect!)
                                 val bmp = withContext(Dispatchers.IO) {
-                                    containerRuntime.captureDesktopPreviewBitmap(480, 270)
+                                    containerRuntime.captureDesktopPreviewBitmap(960, 960)
                                 }
                                 if (bmp != null) desktopPreview = bmp
                             } else {
@@ -179,7 +180,7 @@ class MainActivity : ComponentActivity() {
                             }
                             lanIp = resolveLanIpv4()
                         }
-                        delay(1500L)
+                        delay(2200L)
                     }
                 }
 

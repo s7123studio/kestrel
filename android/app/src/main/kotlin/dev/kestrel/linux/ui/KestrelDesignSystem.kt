@@ -120,18 +120,21 @@ fun KestrelLiveViewport(
         label = "freeze_frost",
     )
 
-    val shape = RoundedCornerShape(18.dp)
+    val isPortraitPreview = previewBitmap != null && previewBitmap.height > previewBitmap.width
+    val shape = RoundedCornerShape(20.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(16f / 9f)
+            .then(
+                if (isPortraitPreview) Modifier.height(336.dp) else Modifier.aspectRatio(16f / 9f),
+            )
             .scale(scale)
             .clip(shape)
-            .background(Color(0xFF0A0C10))
+            .background(Color(0xFF090B0F))
             .border(
                 width = 0.75.dp,
                 brush = Brush.verticalGradient(
-                    listOf(Color(0x38FFFFFF), Color(0x12FFFFFF), Color(0x0AFFFFFF)),
+                    listOf(Color(0x38FFFFFF), Color(0x14FFFFFF), Color(0x0AFFFFFF)),
                 ),
                 shape = shape,
             )
@@ -140,15 +143,56 @@ fun KestrelLiveViewport(
                 onClick()
             },
     ) {
+        // Subtle handcrafted Swiss-architectural vector backdrop (visible when idle or framing portrait preview)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val lineColor = Color(0x0BFFFFFF)
+            val accentColor = Color(0x28FF4E2A)
+            // Precision architectural diagonal wing-lines & framing ticks
+            drawLine(lineColor, Offset(w * 0.14f, 0f), Offset(w * 0.14f, h), strokeWidth = 1f)
+            drawLine(lineColor, Offset(w * 0.86f, 0f), Offset(w * 0.86f, h), strokeWidth = 1f)
+            drawLine(lineColor, Offset(0f, h * 0.5f), Offset(w, h * 0.5f), strokeWidth = 1f)
+            drawLine(accentColor, Offset(w * 0.62f, h), Offset(w, h * 0.18f), strokeWidth = 1.2f)
+            drawCircle(
+                color = lineColor,
+                radius = minOf(w, h) * 0.42f,
+                center = Offset(w * 0.5f, h * 0.5f),
+                style = Stroke(width = 1f),
+            )
+        }
+
         if (previewBitmap != null) {
             val cm = remember(saturation) { ColorMatrix().apply { setToSaturation(saturation) } }
-            Image(
-                bitmap = previewBitmap.asImageBitmap(),
-                contentDescription = "Plasma 6 桌面实时预览",
-                contentScale = ContentScale.Crop,
-                colorFilter = ColorFilter.colorMatrix(cm),
-                modifier = Modifier.fillMaxSize(),
-            )
+            if (isPortraitPreview) {
+                // Centered vertical phone-frame showcase for portrait Plasma 6 (zero cropping, zero distortion!)
+                val aspect = (previewBitmap.width.toFloat() / previewBitmap.height.toFloat()).coerceIn(0.4f, 0.75f)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(vertical = 14.dp)
+                        .fillMaxHeight()
+                        .aspectRatio(aspect)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(14.dp)),
+                ) {
+                    Image(
+                        bitmap = previewBitmap.asImageBitmap(),
+                        contentDescription = "Plasma 6 竖屏实时预览",
+                        contentScale = ContentScale.Fit,
+                        colorFilter = ColorFilter.colorMatrix(cm),
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            } else {
+                Image(
+                    bitmap = previewBitmap.asImageBitmap(),
+                    contentDescription = "Plasma 6 桌面实时预览",
+                    contentScale = ContentScale.Crop,
+                    colorFilter = ColorFilter.colorMatrix(cm),
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         } else {
             // Quiet matte obsidian deck when desktop is idle
             Column(
@@ -160,7 +204,7 @@ fun KestrelLiveViewport(
                     painter = painterResource(R.drawable.ic_kestrel_mark),
                     contentDescription = "Kestrel",
                     tint = Color.Unspecified,
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(38.dp),
                 )
                 Text(
                     text = subtitle,
@@ -355,6 +399,7 @@ fun PrecisionListRow(
     subtitle: String? = null,
     badge: String? = null,
     badgeColor: Color = KestrelColors.Steel,
+    @DrawableRes iconRes: Int? = null,
     showDivider: Boolean = true,
     onClick: () -> Unit,
 ) {
@@ -371,6 +416,24 @@ fun PrecisionListRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
+            if (iconRes != null) {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 12.dp)
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF11141B))
+                        .border(0.5.dp, Color(0xFF1F2532), RoundedCornerShape(10.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null,
+                        tint = KestrelColors.Titanium,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
             Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(
                     text = title,
@@ -427,7 +490,7 @@ fun PrecisionListRow(
  */
 data class DockDestination(
     val label: String,
-    @DrawableRes val iconRes: Int,
+    @param:DrawableRes val iconRes: Int,
 )
 
 @Composable

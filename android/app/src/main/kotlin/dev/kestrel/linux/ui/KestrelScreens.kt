@@ -289,32 +289,36 @@ fun CockpitScreen(
             )
         }
 
-        // Linear-Style Hairline Structured Feature List (zero bloated card nesting)
+        // Linear-Style Hairline Structured Feature List with Bespoke SVG Icons
         Column(modifier = Modifier.fillMaxWidth()) {
             PrecisionListRow(
                 title = "端口与远程 SSH",
                 subtitle = "局域网 $lanIp · 自动发现监听端口与二维码",
                 badge = if (listeningPorts.isNotEmpty()) "${listeningPorts.size} 个端口" else "SSH",
                 badgeColor = if (listeningPorts.isNotEmpty()) KestrelColors.Mint else KestrelColors.Steel,
+                iconRes = R.drawable.ic_row_ssh,
                 onClick = { showPortsDialog = true },
             )
             PrecisionListRow(
                 title = "管理 /home 文件",
                 subtitle = "支持从系统分享直传至 /home/Inbox 与导出到相册/下载",
                 badge = "文件",
+                iconRes = R.drawable.ic_row_folder,
                 onClick = { showHomeBrowser = true },
             )
             PrecisionListRow(
                 title = "网络与代理桥接",
-                subtitle = "自动同步手机 DNS · 统一配置终端、git 与 Firefox 代理",
+                subtitle = "自动同步手机 DNS · 统一配置终端、git 与 Chromium 代理",
                 badge = if (proxyEnabled) proxyEndpoint else "直连",
                 badgeColor = if (proxyEnabled) KestrelColors.Vermilion else KestrelColors.Steel,
+                iconRes = R.drawable.ic_row_network,
                 onClick = { showProxyDialog = true },
             )
             PrecisionListRow(
                 title = "系统快照与无损重置",
                 subtitle = "独立 /home 卷保护，随时 1 秒回滚系统层",
                 badge = "${snapshots.size} 份快照",
+                iconRes = R.drawable.ic_snapshot_layers,
                 onClick = { showSnapshots = !showSnapshots },
             )
             AnimatedVisibility(visible = showSnapshots) {
@@ -361,12 +365,14 @@ fun CockpitScreen(
                 subtitle = "自动发现 Debian 已安装应用，支持一键固定到安卓主屏直启",
                 badge = "应用台",
                 badgeColor = KestrelColors.Mint,
+                iconRes = R.drawable.ic_row_apps,
                 onClick = onOpenAppDrawer,
             )
             PrecisionListRow(
                 title = "系统设置、镜像源与诊断",
-                subtitle = "防杀后台白名单 · 手机存储直通 · 国内 APT 源 · SSH 公钥 · 导出诊断包",
+                subtitle = "防杀后台白名单 · 手机存储直通 · 国内 APT 源 · SSH 公钥 · 关于",
                 badge = "设置",
+                iconRes = R.drawable.ic_row_settings,
                 onClick = onOpenSettings,
             )
             PrecisionListRow(
@@ -374,12 +380,13 @@ fun CockpitScreen(
                 subtitle = "关闭图形界面低功耗挂机运行编译与 SSH 服务",
                 badge = if (runMode == ServiceRunMode.HEADLESS_SERVER) "运行中" else "切换",
                 badgeColor = if (runMode == ServiceRunMode.HEADLESS_SERVER) KestrelColors.Vermilion else KestrelColors.Steel,
+                iconRes = R.drawable.ic_row_server,
                 showDivider = false,
                 onClick = onStartHeadless,
             )
         }
 
-        Spacer(modifier = Modifier.height(92.dp))
+        Spacer(modifier = Modifier.height(108.dp))
     }
 
     // Modal 1: LAN Ports & Remote-SSH QR Dialog

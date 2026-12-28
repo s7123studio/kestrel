@@ -25,8 +25,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -35,6 +37,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -161,8 +164,9 @@ fun KestrelOnboardingOverlay(
 }
 
 /**
- * Dynamic Garcon Linux App Drawer Dialog with 1-tap Launch & Pin-to-Android-Home-Screen.
+ * MD3 ModalBottomSheet Garcon Linux App Drawer with live search, real Linux icons & 1-tap Home Screen Pinning.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GarconAppDrawerDialog(
     apps: List<LinuxDesktopApp>,
@@ -170,91 +174,123 @@ fun GarconAppDrawerDialog(
     onLaunchApp: (LinuxDesktopApp) -> Unit,
     onPinApp: (LinuxDesktopApp) -> Unit,
 ) {
-    AlertDialog(
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var query by remember { mutableStateOf("") }
+    val filtered = remember(apps, query) {
+        val q = query.trim().lowercase()
+        if (q.isEmpty()) apps else apps.filter { it.name.lowercase().contains(q) || it.execCmd.lowercase().contains(q) }
+    }
+
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF0E1015),
-        title = {
-            Column {
-                Text("Linux 应用台 (Garcon)", color = KestrelColors.Titanium, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("自动扫描 Debian 已安装桌面应用 · 共 ${apps.size} 个", fontSize = 11.5.sp, color = KestrelColors.Muted)
+        sheetState = sheetState,
+        containerColor = Color(0xFF0C0E13),
+        contentColor = KestrelColors.Titanium,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text("Linux 应用台", color = KestrelColors.Titanium, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("自动同步 Debian 已安装应用 · 共 ${apps.size} 个", fontSize = 12.sp, color = KestrelColors.Muted)
+                }
             }
-        },
-        text = {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("搜索应用名称或命令...", fontSize = 13.sp, color = KestrelColors.Muted) },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = KestrelColors.Vermilion,
+                    unfocusedBorderColor = Color(0xFF232936),
+                    focusedTextColor = KestrelColors.Titanium,
+                    unfocusedTextColor = KestrelColors.Titanium,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(340.dp)
+                    .height(380.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (apps.isEmpty()) {
-                    Text("尚未扫描到 .desktop 应用，启动桌面后将自动同步。", fontSize = 12.5.sp, color = KestrelColors.Muted)
+                if (filtered.isEmpty()) {
+                    Text("未找到匹配的 Linux 应用。", fontSize = 13.sp, color = KestrelColors.Muted, modifier = Modifier.padding(top = 12.dp))
                 } else {
-                    apps.forEach { app ->
+                    filtered.forEach { app ->
                         val iconBmp = remember(app.iconFilePath) {
                             app.iconFilePath?.let { p -> runCatching { BitmapFactory.decodeFile(p) }.getOrNull() }
                         }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF141820))
-                                .border(0.5.dp, Color(0xFF232834), RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF12161E))
+                                .border(0.5.dp, Color(0xFF222734), RoundedCornerShape(12.dp))
                                 .clickable { onLaunchApp(app) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (iconBmp != null) {
                                 Image(
                                     bitmap = iconBmp.asImageBitmap(),
                                     contentDescription = app.name,
-                                    modifier = Modifier.size(28.dp).clip(RoundedCornerShape(6.dp)),
+                                    modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)),
                                 )
                             } else {
                                 Box(
                                     modifier = Modifier
-                                        .size(28.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0xFF1E2430)),
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFF1D2330)),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         text = app.name.firstOrNull()?.uppercaseChar()?.toString() ?: "L",
-                                        fontSize = 12.sp,
+                                        fontSize = 13.sp,
                                         fontWeight = FontWeight.Bold,
                                         color = KestrelColors.Titanium,
                                     )
                                 }
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(app.name, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = KestrelColors.Titanium)
-                                Text("${app.category} · ${app.execCmd.take(26)}", fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Muted)
+                                Text(app.name, fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = KestrelColors.Titanium)
+                                Text("${app.category} · ${app.execCmd.take(26)}", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Muted)
                             }
                             Text(
                                 text = "固定主屏",
-                                fontSize = 11.sp,
+                                fontSize = 11.5.sp,
                                 color = KestrelColors.Vermilion,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(RoundedCornerShape(8.dp))
                                     .background(Color(0x1FFF4E2A))
                                     .clickable { onPinApp(app) }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    .padding(horizontal = 10.dp, vertical = 5.dp),
                             )
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("关闭", color = KestrelColors.Titanium) }
-        },
-    )
+        }
+    }
 }
 
 /**
- * Flagship Settings, Mirror Switcher, SSHD, Storage Cleaner, Diagnostics & About Dialog.
+ * Full-Screen MD3 Structured Settings Screen (replaces cramped modal dialog with calm grouped cards).
  */
 @Composable
 fun KestrelSettingsDialog(
@@ -305,80 +341,96 @@ fun KestrelSettingsDialog(
         storageText = "系统层 ${sysMb} MB · /home 用户卷 ${homeMb} MB"
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF0E1015),
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_kestrel_mark),
-                    contentDescription = null,
-                    tint = Color.Unspecified,
-                    modifier = Modifier.size(22.dp),
-                )
-                Text("系统设置与关于", color = KestrelColors.Titanium, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(440.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF050608))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // Calm MD3 Top Bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                // 1. Keep-alive & Storage Seamless Mount
-                Text("系统无缝衔接", fontSize = 11.5.sp, color = KestrelColors.Vermilion, fontWeight = FontWeight.SemiBold)
+                Text(
+                    text = "← 返回",
+                    fontSize = 14.sp,
+                    color = KestrelColors.Steel,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { onDismiss() }
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                )
+                Text("系统设置", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Titanium)
+                Spacer(modifier = Modifier.size(44.dp))
+            }
+
+            // Group 1: Host Seamless Integration
+            SettingsSectionCard(title = "宿主机无缝融合") {
                 PrecisionListRow(
-                    title = "电池优化白名单（防杀后台）",
-                    subtitle = if (batteryIgnored) "已豁免电池限制" else "强烈建议开启，避免息屏杀进程",
-                    badge = if (batteryIgnored) "已开启" else "开启",
+                    title = "电池优化白名单",
+                    subtitle = if (batteryIgnored) "已豁免电池限制，后台稳定常驻" else "建议开启，防止息屏杀进程",
+                    badge = if (batteryIgnored) "已开启" else "去开启",
                     badgeColor = if (batteryIgnored) KestrelColors.Mint else KestrelColors.Vermilion,
                     onClick = onRequestBatteryWhitelist,
                 )
                 PrecisionListRow(
-                    title = "手机目录直通 /mnt/android",
-                    subtitle = if (storageGranted) "已挂载 Download / Documents / Pictures" else "授权后可在 Linux 直接访问手机文件",
-                    badge = if (storageGranted) "已挂载" else "授权",
+                    title = "手机目录直通 (/mnt/android)",
+                    subtitle = if (storageGranted) "已挂载 Download / Documents / Pictures" else "授权后可在 Linux 与 Dolphin 直接访问",
+                    badge = if (storageGranted) "已挂载" else "去授权",
                     badgeColor = if (storageGranted) KestrelColors.Mint else KestrelColors.Steel,
                     showDivider = false,
                     onClick = onRequestStorageMount,
                 )
+            }
 
-                // 2. Domestic APT Mirror Switcher
-                Text("Debian 13 软件源加速", fontSize = 11.5.sp, color = KestrelColors.Vermilion, fontWeight = FontWeight.SemiBold)
+            // Group 2: Software Mirror & Remote SSH
+            SettingsSectionCard(title = "软件源加速与远程 SSH") {
+                Text("Debian 13 镜像源", fontSize = 12.sp, color = KestrelColors.Steel)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf("tsinghua" to "清华", "ustc" to "中科大", "aliyun" to "阿里云", "debian" to "官方").forEach { (key, label) ->
                         val active = selectedMirror == key
-                        Text(
-                            text = label,
-                            fontSize = 11.5.sp,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                            color = if (active) Color(0xFF07080A) else KestrelColors.Titanium,
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (active) Color(0xFFF4F6FA) else Color(0xFF161A22))
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) Color(0xFFF4F6FA) else Color(0xFF151922))
                                 .clickable {
                                     selectedMirror = key
                                     prefs.aptMirror = key
                                     onSelectAptMirror(key)
                                 }
-                                .padding(vertical = 7.dp),
-                        )
+                                .padding(vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) Color(0xFF07080A) else KestrelColors.Titanium,
+                            )
+                        }
                     }
                 }
-
-                // 3. SSH Server & Authorized Keys
-                Text("局域网 SSH 服务 (端口 2222)", fontSize = 11.5.sp, color = KestrelColors.Vermilion, fontWeight = FontWeight.SemiBold)
+                Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(Color(0xFF1D222D)))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("启动 OpenSSH 服务", fontSize = 13.sp, color = KestrelColors.Titanium)
-                        Text("ssh root@$lanIp -p 2222", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Mint)
+                        Text("局域网 OpenSSH 服务 (2222)", fontSize = 13.5.sp, color = KestrelColors.Titanium)
+                        Text("ssh root@$lanIp -p 2222", fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Mint)
                     }
                     Switch(
                         checked = sshdOn,
@@ -393,11 +445,12 @@ fun KestrelSettingsDialog(
                 OutlinedTextField(
                     value = pubKeyInput,
                     onValueChange = { pubKeyInput = it },
-                    label = { Text("粘贴电脑 SSH 公钥 (ssh-ed25519 ...)", fontSize = 11.5.sp) },
+                    label = { Text("粘贴电脑 SSH 公钥以开启免密登录", fontSize = 12.sp) },
                     singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = KestrelColors.Vermilion,
-                        unfocusedBorderColor = Color(0xFF282E3A),
+                        unfocusedBorderColor = Color(0xFF252B38),
                         focusedTextColor = KestrelColors.Titanium,
                         unfocusedTextColor = KestrelColors.Titanium,
                     ),
@@ -413,16 +466,17 @@ fun KestrelSettingsDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+            }
 
-                // 4. Desktop Ergonomics
-                Text("桌面操控偏好", fontSize = 11.5.sp, color = KestrelColors.Vermilion, fontWeight = FontWeight.SemiBold)
+            // Group 3: Desktop Ergonomics
+            SettingsSectionCard(title = "桌面操控与显示偏好") {
                 SettingToggleRow("桌面全屏常亮防息屏", keepOn) { keepOn = it; prefs.keepScreenOn = it }
                 SettingToggleRow("双指自然滚动方向", naturalScroll) { naturalScroll = it; prefs.naturalScroll = it }
-                SettingToggleRow("自动避让屏幕挖孔/刘海", avoidCutout) { avoidCutout = it; prefs.avoidCutout = it }
+                SettingToggleRow("避让屏幕挖孔/刘海安全区", avoidCutout) { avoidCutout = it; prefs.avoidCutout = it }
                 Column {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("触控板 / 鼠标灵敏度", fontSize = 12.5.sp, color = KestrelColors.Titanium)
-                        Text("${String.format(Locale.US, "%.2f", sensitivity)}x", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Mint)
+                        Text("触控板 / 鼠标灵敏度", fontSize = 13.sp, color = KestrelColors.Titanium)
+                        Text("${String.format(Locale.US, "%.2f", sensitivity)}x", fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Mint)
                     }
                     Slider(
                         value = sensitivity,
@@ -431,25 +485,27 @@ fun KestrelSettingsDialog(
                         colors = SliderDefaults.colors(thumbColor = KestrelColors.Vermilion, activeTrackColor = KestrelColors.Vermilion),
                     )
                 }
+            }
 
-                // 5. Storage, Diagnostics & Safe Recovery
-                Text("存储、诊断与安全恢复", fontSize = 11.5.sp, color = KestrelColors.Vermilion, fontWeight = FontWeight.SemiBold)
-                Text(storageText, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Steel)
+            // Group 4: Storage, Diagnostics & Safe Recovery
+            SettingsSectionCard(title = "存储空间、诊断与安全恢复") {
+                Text(storageText, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Steel)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TactileActionButton(label = "清理 APT 缓存", onClick = onCleanAptCache, modifier = Modifier.weight(1f))
                     TactileActionButton(label = "导出诊断包", onClick = onExportDiagnostics, modifier = Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     TactileActionButton(label = "重置 KDE 布局", onClick = onResetKdeConfig, modifier = Modifier.weight(1f))
-                    TactileActionButton(label = "出厂恢复(保/home)", danger = true, onClick = onFactoryResetKeepHome, modifier = Modifier.weight(1f))
+                    TactileActionButton(label = "恢复出厂(保/home)", danger = true, onClick = onFactoryResetKeepHome, modifier = Modifier.weight(1f))
                 }
+            }
 
-                // 6. Dedicated About & OTA Update Entry
-                Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(Color(0xFF1E232D)))
+            // Group 5: About & OTA Update
+            SettingsSectionCard(title = "关于与更新") {
                 PrecisionListRow(
                     title = "关于 Kestrel 与检查更新",
-                    subtitle = "v${KestrelUpdater.CURRENT_VERSION} · 开源致谢 · 检查/下载新版 APK",
-                    badge = "关于",
+                    subtitle = "v${KestrelUpdater.CURRENT_VERSION} · 开源致谢 · 检查与下载新版 APK",
+                    badge = "v${KestrelUpdater.CURRENT_VERSION}",
                     badgeColor = KestrelColors.Mint,
                     showDivider = false,
                     onClick = {
@@ -458,11 +514,37 @@ fun KestrelSettingsDialog(
                     },
                 )
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("完成", color = KestrelColors.Titanium) }
-        },
-    )
+
+            Spacer(modifier = Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionCard(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = title,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = KestrelColors.Vermilion,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(0xFF0B0D12))
+                .border(0.5.dp, Color(0xFF1D222D), RoundedCornerShape(16.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            content()
+        }
+    }
 }
 
 /**
