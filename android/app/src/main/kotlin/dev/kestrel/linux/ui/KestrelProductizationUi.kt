@@ -503,6 +503,7 @@ fun KestrelSettingsDialog(
             }
 
             // Group 4: Storage, Diagnostics & Safe Recovery
+            var pendingConfirm by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
             SettingsSectionCard(title = "存储空间、诊断与安全恢复") {
                 Text(storageText, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Steel)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -510,9 +511,44 @@ fun KestrelSettingsDialog(
                     TactileActionButton(label = "导出诊断包", onClick = onExportDiagnostics, modifier = Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    TactileActionButton(label = "重置 KDE 布局", onClick = onResetKdeConfig, modifier = Modifier.weight(1f))
-                    TactileActionButton(label = "恢复出厂(保/home)", danger = true, onClick = onFactoryResetKeepHome, modifier = Modifier.weight(1f))
+                    TactileActionButton(
+                        label = "重置 KDE 布局",
+                        onClick = {
+                            pendingConfirm = Triple(
+                                "确认重置 KDE 桌面布局？",
+                                "将恢复默认面板与深色主题配置，已安装的 Linux 软件与 /home 个人文件完好无损。",
+                                onResetKdeConfig,
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TactileActionButton(
+                        label = "恢复出厂(保/home)",
+                        danger = true,
+                        onClick = {
+                            pendingConfirm = Triple(
+                                "确认恢复出厂系统？",
+                                "此操作将清空并重新解压 Debian 13 系统层（您通过 apt 安装的软件包将被还原），/home 目录中的个人数据将 100% 保留。",
+                                onFactoryResetKeepHome,
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
+            }
+            val confirmAction = pendingConfirm
+            if (confirmAction != null) {
+                KestrelConfirmDialog(
+                    title = confirmAction.first,
+                    message = confirmAction.second,
+                    confirmLabel = "确认执行",
+                    danger = true,
+                    onConfirm = {
+                        pendingConfirm = null
+                        confirmAction.third()
+                    },
+                    onDismiss = { pendingConfirm = null },
+                )
             }
 
             // Group 5: About & OTA Update
@@ -1167,4 +1203,124 @@ fun KestrelHomeFilesOverlay(
             }
         }
     }
+}
+
+/**
+ * Unified Secondary Confirmation Modal for all destructive/high-impact actions.
+ */
+@Composable
+fun KestrelConfirmDialog(
+    title: String,
+    message: String,
+    confirmLabel: String = "确认",
+    danger: Boolean = true,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF0E1015),
+        title = { Text(title, color = KestrelColors.Titanium, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+        text = { Text(message, color = KestrelColors.Steel, fontSize = 13.sp, lineHeight = 19.sp) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    text = confirmLabel,
+                    color = if (danger) Color(0xFFFF5B5D) else KestrelColors.Vermilion,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("取消", color = KestrelColors.Steel) }
+        },
+    )
+}
+
+/**
+ * First-Successful-Boot Opt-In Anonymous Device Compatibility Report Dialog:
+ * - Transparently previews every single field to be uploaded (zero PII)
+ * - Prominent primary accept button + small understated decline button
+ */
+@Composable
+fun KestrelCompatReportDialog(
+    preview: dev.kestrel.linux.system.CompatReportPreview,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+    onDismissLater: () -> Unit = {},
+) {
+    var submitting by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!submitting) onDismissLater() },
+        containerColor = Color(0xFF0C0F15),
+        title = {
+            Text(
+                text = "恭喜成功开机！上报本机兼容情况？",
+                color = KestrelColors.Titanium,
+                fontSize = 16.5.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "我们正在建立公开的 Android 机型兼容榜。本次仅上传以下必要硬件参数，绝不收集 IMEI、序列号、明文 IP、文件或任何个人数据：",
+                    fontSize = 12.5.sp,
+                    color = KestrelColors.Steel,
+                    lineHeight = 18.sp,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF07090D))
+                        .border(0.5.dp, Color(0xFF1F2532), RoundedCornerShape(10.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text("机型代号: ${preview.deviceModel}", fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Titanium)
+                    Text("GPU/驱动: ${preview.socGpu}", fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Titanium)
+                    Text("系统/页大小: Android SDK ${preview.androidSdk} · ${preview.pageSize / 1024}KB", fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Steel)
+                    Text("引擎/评级: ${preview.engineTier} · Grade ${preview.doctorGrade} · v${preview.appVersion}", fontSize = 11.5.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Mint)
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                // Prominent Large Primary Accept Button
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(KestrelColors.Vermilion)
+                        .clickable(enabled = !submitting) {
+                            submitting = true
+                            onAccept()
+                        }
+                        .padding(vertical = 13.dp),
+                ) {
+                    Text(
+                        text = if (submitting) "正在安全上报..." else "匿名上报，帮助更多机友",
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                    )
+                }
+                // Small Understated Decline Button
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "残忍拒绝",
+                        fontSize = 11.5.sp,
+                        color = KestrelColors.Muted,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(enabled = !submitting) { onDecline() }
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+    )
 }

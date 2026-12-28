@@ -1,0 +1,15 @@
+name = "kestrel-compat-api"
+main = "src/index.ts"
+compatibility_date = "2025-04-01"
+
+[vars]
+MIN_VERIFIED_PUBLIC = "1"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kestrel-compat"
+database_id = "e15c820d-2ff4-431f-ad02-5c4e86c31244"
+
+[[kv_namespaces]]
+binding = "RATE_KV"
+id = "2921673d40c04997bba33c85f778dc3a"

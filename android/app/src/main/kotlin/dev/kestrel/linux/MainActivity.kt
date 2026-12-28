@@ -78,6 +78,7 @@ import dev.kestrel.linux.ui.DoctorScreen
 import dev.kestrel.linux.ui.GarconAppDrawerDialog
 import dev.kestrel.linux.ui.ImmersiveTerminalScreen
 import dev.kestrel.linux.ui.KestrelAboutOverlay
+import dev.kestrel.linux.ui.KestrelCompatReportDialog
 import dev.kestrel.linux.ui.KestrelOnboardingOverlay
 import dev.kestrel.linux.ui.KestrelPureOledSplashOverlay
 import dev.kestrel.linux.ui.KestrelSettingsDialog
@@ -143,6 +144,7 @@ class MainActivity : ComponentActivity() {
                 var discoveredApps by remember { mutableStateOf<List<LinuxDesktopApp>>(emptyList()) }
                 var showOnboarding by remember { mutableStateOf(!KestrelApp.instance.prefs.onboardingCompleted) }
                 var showPureSplash by remember { mutableStateOf(true) }
+                var showCompatDialog by remember { mutableStateOf(false) }
                 var doctorReport by remember {
                     mutableStateOf(
                         KestrelNativeBridge.evaluateDoctor(
@@ -189,6 +191,9 @@ class MainActivity : ComponentActivity() {
                         if (selectedTab == 0) {
                             val running = withContext(Dispatchers.IO) { containerRuntime.isDesktopRunning() }
                             desktopRunning = running
+                            if (running && !KestrelApp.instance.prefs.compatReportPrompted && !showOnboarding && !showPureSplash) {
+                                showCompatDialog = true
+                            }
                             if (running) {
                                 // Crisp 960px balanced preview (4x sharper than 480x270; preserves portrait & landscape aspect!)
                                 val bmp = withContext(Dispatchers.IO) {
@@ -357,6 +362,11 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onRollbackSnapshot = { id ->
                                     containerRuntime.rollbackSnapshot(id) { msg ->
+                                        runOnUiThread { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show() }
+                                    }
+                                },
+                                onDeleteSnapshot = { id ->
+                                    containerRuntime.deleteSnapshot(id) { msg ->
                                         runOnUiThread { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show() }
                                     }
                                 },
@@ -620,6 +630,30 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    if (showCompatDialog) {
+                        val preview = remember(doctorReport) {
+                            dev.kestrel.linux.system.KestrelCompatReporter.buildPreview(this@MainActivity, doctorReport)
+                        }
+                        KestrelCompatReportDialog(
+                            preview = preview,
+                            onAccept = {
+                                KestrelApp.instance.prefs.compatReportPrompted = true
+                                lifecycleScope.launch {
+                                    val (_, msg) = dev.kestrel.linux.system.KestrelCompatReporter.submit(preview)
+                                    showCompatDialog = false
+                                    Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            onDecline = {
+                                KestrelApp.instance.prefs.compatReportPrompted = true
+                                showCompatDialog = false
+                            },
+                            onDismissLater = {
+                                showCompatDialog = false
+                            },
+                        )
+                    }
+
                     if (showPureSplash) {
                         KestrelPureOledSplashOverlay(
                             onFinished = { showPureSplash = false },
@@ -802,7 +836,7 @@ class MainActivity : ComponentActivity() {
                 redirectErrorStream(true)
             }.start()
             runCatching { proc.outputStream.close() }
-            val finished = proc.waitFor(10, java.util.concurrent.TimeUnit.SECONDS)
+            val finished = proc.waitFor(18, java.util.concurrent.TimeUnit.SECONDS)
             if (!finished) {
                 runCatching { proc.destroyForcibly() }
                 return false to "无线 ADB 连接超时，请确认无线调试已开启"

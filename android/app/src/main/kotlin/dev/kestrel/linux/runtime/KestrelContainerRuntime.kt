@@ -2308,6 +2308,49 @@ class KestrelContainerRuntime(
         }
     }
 
+    fun deleteSnapshot(snapshotId: String, onDone: (String) -> Unit) {
+        scope.launch(Dispatchers.IO) {
+            val file = File(snapshotsDir, "$snapshotId.tgz")
+            if (!file.exists()) {
+                onDone("未找到快照: $snapshotId")
+                return@launch
+            }
+            val mb = (file.length() / (1024L * 1024L)).coerceAtLeast(1L)
+            val ok = file.delete()
+            refreshSnapshots()
+            onDone(if (ok) "已删除快照 $snapshotId，释放约 ${mb} MB" else "删除快照失败")
+        }
+    }
+
+    /**
+     * Upgrade-safe versioned runtime migration:
+     * Saves a lightweight pre-upgrade rollback point of `/usr/local/bin/kestrel-*` & `/etc/xdg/kestrel`
+     * whenever the bundled runtime schema advances, NEVER touching `/home` or user `~/.config`.
+     */
+    fun runIdempotentSchemaMigrationIfNeeded() {
+        val targetVersion = 1
+        val verFile = File(rootfsDir, "etc/kestrel-schema-version")
+        val installed = runCatching { verFile.readText().trim().toIntOrNull() }.getOrNull() ?: 0
+        if (installed >= targetVersion) return
+        if (installed > 0) {
+            snapshotsDir.mkdirs()
+            val backup = File(snapshotsDir, "auto_pre_upgrade_v$installed.tgz")
+            runCatching {
+                ProcessBuilder(
+                    "/system/bin/tar",
+                    "-czf",
+                    backup.absolutePath,
+                    "-C",
+                    rootfsDir.absolutePath,
+                    "etc/xdg/kestrel",
+                    "usr/local/bin",
+                ).redirectErrorStream(true).start().waitFor()
+            }
+        }
+        verFile.parentFile?.mkdirs()
+        runCatching { verFile.writeText("$targetVersion\n") }
+    }
+
     fun rollbackSnapshot(snapshotId: String, onDone: (String) -> Unit) {
         scope.launch(Dispatchers.IO) {
             val file = File(snapshotsDir, "$snapshotId.tgz")
@@ -2335,6 +2378,7 @@ class KestrelContainerRuntime(
             rootfsDir.mkdirs()
             extractBundledRootfsIfPresent()
             ensureRootfsConfig(nativeBin("libkctl.so"))
+            runIdempotentSchemaMigrationIfNeeded()
             onDone("系统已重置为出厂 Debian 13，/home 数据 100% 保留")
         }
     }

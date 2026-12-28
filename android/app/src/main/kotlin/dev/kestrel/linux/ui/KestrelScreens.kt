@@ -92,6 +92,7 @@ fun CockpitScreen(
     onToggleSshd: (Boolean) -> Unit,
     onCreateSnapshot: () -> Unit,
     onRollbackSnapshot: (String) -> Unit,
+    onDeleteSnapshot: (String) -> Unit = {},
     onFactoryResetKeepHome: () -> Unit,
     onCopyText: (String, String) -> Unit,
     onExportHomeFile: (File) -> Unit,
@@ -104,6 +105,7 @@ fun CockpitScreen(
     var showPortsDialog by remember { mutableStateOf(false) }
     var showProxyDialog by remember { mutableStateOf(false) }
     var showHomeBrowser by remember { mutableStateOf(false) }
+    var confirmAction by remember { mutableStateOf<Triple<String, String, () -> Unit>?>(null) }
 
     val (statusLabel, statusColor, pulsing) = when (runMode) {
         ServiceRunMode.STOPPED -> Triple("未启动", KestrelColors.Muted, false)
@@ -294,7 +296,13 @@ fun CockpitScreen(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(Color(0x1AFF4D4F))
-                                .clickable { onStop() }
+                                .clickable {
+                                    confirmAction = Triple(
+                                        "确认停止 Kestrel 运行？",
+                                        "将关闭当前桌面界面、终端会话与后台服务，未保存的窗口内容会丢失。",
+                                        onStop,
+                                    )
+                                }
                                 .padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                     }
@@ -432,15 +440,37 @@ fun CockpitScreen(
                                 Text(snap.name, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Titanium)
                                 Text("${snap.createdAt} · ${snap.sizeMb} MB", fontSize = 11.sp, color = KestrelColors.Muted)
                             }
-                            Text(
-                                text = "恢复",
-                                fontSize = 12.sp,
-                                color = KestrelColors.Vermilion,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clickable { onRollbackSnapshot(snap.id) }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "恢复",
+                                    fontSize = 12.sp,
+                                    color = KestrelColors.Vermilion,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier
+                                        .clickable {
+                                            confirmAction = Triple(
+                                                "确认恢复快照「${snap.name}」？",
+                                                "将用该快照覆盖当前系统层（/etc 与软件包记录），/home 中的个人文件保持不变。",
+                                                { onRollbackSnapshot(snap.id) },
+                                            )
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                                Text(
+                                    text = "删除",
+                                    fontSize = 12.sp,
+                                    color = Color(0xFFFF6B6D),
+                                    modifier = Modifier
+                                        .clickable {
+                                            confirmAction = Triple(
+                                                "确认删除快照「${snap.name}」？",
+                                                "删除后无法撤销，将释放约 ${snap.sizeMb} MB 存储空间。",
+                                                { onDeleteSnapshot(snap.id) },
+                                            )
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -466,7 +496,13 @@ fun CockpitScreen(
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
                             .background(Color(0x1AFF4D4F))
-                            .clickable { onFactoryResetKeepHome() }
+                            .clickable {
+                                confirmAction = Triple(
+                                    "确认重置 Debian 13 系统层？",
+                                    "此操作将还原所有系统配置与通过 apt 安装的软件，/home 用户目录中的全部个人数据将被 100% 保留。",
+                                    onFactoryResetKeepHome,
+                                )
+                            }
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                 }
@@ -619,6 +655,22 @@ fun CockpitScreen(
             onDismiss = { showHomeBrowser = false },
             onExportHomeFile = onExportHomeFile,
             onCopyPath = onCopyText,
+        )
+    }
+
+    // Unified Destructive Action Confirmation Dialog
+    val pending = confirmAction
+    if (pending != null) {
+        KestrelConfirmDialog(
+            title = pending.first,
+            message = pending.second,
+            confirmLabel = "确认执行",
+            danger = true,
+            onConfirm = {
+                confirmAction = null
+                pending.third()
+            },
+            onDismiss = { confirmAction = null },
         )
     }
 }

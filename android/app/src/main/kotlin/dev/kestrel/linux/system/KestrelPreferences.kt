@@ -53,4 +53,23 @@ class KestrelPreferences(context: Context) {
     var wirelessAdbPaired: Boolean
         get() = prefs.getBoolean("wireless_adb_paired", false)
         set(value) = prefs.edit().putBoolean("wireless_adb_paired", value).apply()
+
+    var compatReportPrompted: Boolean
+        get() = prefs.getBoolean("compat_report_prompted", false)
+        set(value) = prefs.edit().putBoolean("compat_report_prompted", value).apply()
+
+    var compatApiEndpoint: String
+        get() = prefs.getString("compat_api_endpoint", "https://kestrel-compat-api.kestrel-compat-worker.workers.dev")
+            ?: "https://kestrel-compat-api.kestrel-compat-worker.workers.dev"
+        set(value) = prefs.edit().putString("compat_api_endpoint", value).apply()
+
+    /** Anonymous random token per app install (zero hardware ID) for per-version vote deduplication only. */
+    val installAnonToken: String
+        get() {
+            val existing = prefs.getString("install_anon_token", null)
+            if (!existing.isNullOrBlank()) return existing
+            val created = java.util.UUID.randomUUID().toString().replace("-", "")
+            prefs.edit().putString("install_anon_token", created).apply()
+            return created
+        }
 }

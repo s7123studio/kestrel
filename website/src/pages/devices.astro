@@ -35,7 +35,7 @@ const devices = [
               <th><span data-i18n="zh">状态</span><span data-i18n="en">Status</span></th>
             </tr>
           </thead>
-          <tbody>
+          <tbody id="devices-tbody">
             {devices.map((d) => (
               <tr>
                 <td style="color: var(--text); font-weight: 500;">{d.model}</td>
@@ -52,6 +52,30 @@ const devices = [
     </div>
   </section>
 </BaseLayout>
+
+<script is:inline>
+  // Hydrate live community-verified devices from Cloudflare D1 Worker
+  fetch('https://kestrel-compat-api.kestrel-compat-worker.workers.dev/v1/devices')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => {
+      if (!data || !Array.isArray(data.devices) || data.devices.length === 0) return;
+      const tbody = document.getElementById('devices-tbody');
+      if (!tbody) return;
+      data.devices.forEach((d) => {
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td style="color: var(--text); font-weight: 500;">${d.device_model}</td>
+          <td>${d.soc_gpu}</td>
+          <td>Android SDK ${d.android_sdk} (${Math.round(d.page_size / 1024)}KB)</td>
+          <td><code>${d.turnip_active ? 'Turnip HW' : 'Standard'}</code></td>
+          <td>${d.engine_tier} · Grade ${d.doctor_grade}</td>
+          <td><span class="mono-tag" style="color: var(--mint);">×${d.verified_count} Verified</span></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    })
+    .catch(() => {});
+</script>
 
 <style>
   .table-wrap {

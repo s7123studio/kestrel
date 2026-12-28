@@ -18,10 +18,12 @@ android/app/src/main/assets/*.tgz
 *.tar.gz
 *.tgz
 
-# Website (Astro) build outputs
+# Website (Astro) & Cloudflare Worker build outputs
 website/node_modules/
 website/dist/
 website/.astro/
+compat-worker/node_modules/
+compat-worker/.wrangler/
 
 # Local temporary scratch
 scratch/
