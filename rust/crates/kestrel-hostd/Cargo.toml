@@ -1,0 +1,35 @@
+[package]
+name = "kestrel-hostd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Kestrel Android host daemon, JNI/C-ABI native bridge, and privileged ADB/Root helper"
+
+[lib]
+name = "kestrel_hostd"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "kestrel-hostctl"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+kestrel-display-bridge = { path = "../kestrel-display-bridge" }
+kestrel-guestd = { path = "../kestrel-guestd" }
+kestrel-proto = { path = "../kestrel-proto" }
+kestrel-runtime = { path = "../kestrel-runtime" }
+kestrel-term-core = { path = "../kestrel-term-core" }
+kestrel-usbip = { path = "../kestrel-usbip" }
+libc.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+kestrel-guestd = { path = "../kestrel-guestd" }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"

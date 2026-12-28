@@ -1,0 +1,14 @@
+[Compositing]
+Backend=OpenGL
+GLCore=true
+LatencyPolicy=Low
+MaxFPS=120
+RefreshRate=120
+
+[Wayland]
+EnablePrimarySelection=true
+InputMethod=/usr/share/applications/org.fcitx.Fcitx5.desktop
+
+[Windows]
+BorderlessMaximizedWindows=true
+Placement=Smart

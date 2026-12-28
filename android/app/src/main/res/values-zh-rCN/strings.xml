@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kestrel 红隼</string>
+    <string name="nav_workstation">工作站</string>
+    <string name="nav_terminal">终端</string>
+    <string name="nav_doctor">硬件体检</string>
+    <string name="nav_power_usb">性能与外设</string>
+
+    <string name="hero_title">Kestrel Debian 13</string>
+    <string name="hero_subtitle">KDE Plasma 6 Wayland · %1$s</string>
+    <string name="status_stopped">已停止</string>
+    <string name="status_running">运行中</string>
+    <string name="status_server">口袋服务器</string>
+    <string name="status_frozen">热冻结</string>
+
+    <string name="btn_launch_plasma">启动 Plasma 6</string>
+    <string name="btn_smart_freeze">热冻结</string>
+    <string name="btn_thaw">唤醒 (&lt;300ms)</string>
+    <string name="btn_server">无头模式</string>
+    <string name="btn_desktop">桌面窗口</string>
+    <string name="btn_ext_4k">外接 4K (%1$d)</string>
+    <string name="btn_stop">停止</string>
+
+    <string name="card_snapshots_title">系统快照与独立 /home 卷</string>
+    <string name="card_snapshots_desc">持久化 /home 卷与系统层完全隔离，并通过 Android SAF 挂载到系统文件管理器。</string>
+    <string name="btn_new_snapshot">+ 创建快照</string>
+    <string name="btn_rollback">秒级回滚</string>
+    <string name="btn_factory_reset">保留 /home 重置系统</string>
+
+    <string name="card_pin_title">固定 Linux 应用或脚本到桌面</string>
+    <string name="btn_pin_vscode">固定 VS Code</string>
+    <string name="btn_pin_ssh">固定 SSH 服务</string>
+
+    <string name="term_placeholder">输入 Debian 13 命令（如 uname -a, kctl ping）</string>
+    <string name="term_send">发送</string>
+    <string name="term_boot_debian">拉起 Debian 13</string>
+    <string name="term_clear">清屏</string>
+    <string name="term_status_ready">Debian 13 实时终端已连接</string>
+    <string name="term_status_booting">正在初始化 Debian 13...</string>
+    <string name="term_status_not_installed">正在准备系统镜像</string>
+
+    <string name="doctor_title">硬件体检 Doctor · 评级 %1$s</string>
+    <string name="doctor_adb_title">免电脑无线调试 / Shizuku 激活</string>
+    <string name="doctor_adb_desc">输入 Android 无线调试 6 位配对码（或启动 Shizuku），自动解除幻影进程杀手并解锁底层权限。</string>
+    <string name="doctor_code_hint">6 位配对码</string>
+    <string name="btn_pair">配对</string>
+    <string name="btn_fix">一键修复</string>
+
+    <string name="power_card_title">热冻结与性能调度</string>
+    <string name="toggle_smart_freeze">Steam Deck 式热冻结（后台零耗电 / &lt;300ms 唤醒）</string>
+    <string name="toggle_charge_guard" formatted="false">Root 旁路供电与充电保护（80% 停充 / 75% 复充）</string>
+    <string name="toggle_big_core">Root 大小核绑定（优先调度超大核）</string>
+
+    <string name="usb_card_title">USB OTG 外设桥接</string>
+    <string name="usb_card_desc">将串口调试器、ST-Link、外置存储等 USB 设备经 USB/IP 或免模块串口代理透传进 Debian。</string>
+    <string name="btn_attach">挂载</string>
+    <string name="btn_detach">卸载</string>
+
+    <string name="notif_channel_name">Kestrel 工作站引擎</string>
+    <string name="notif_channel_desc">Kestrel Linux 运行时常驻状态与快捷控制</string>
+    <string name="notif_desktop_title">Kestrel Debian 13 + Plasma 6</string>
+    <string name="notif_desktop_sub">工作站运行中 · IPC 与 SAF 文件互通在线</string>
+    <string name="notif_headless_title">Kestrel 口袋服务器（无头模式）</string>
+    <string name="notif_headless_sub">SSH 与端口转发已开启 · 已释放 Plasma 6 显存</string>
+    <string name="notif_frozen_title">Kestrel 已热冻结</string>
+    <string name="notif_frozen_sub">进程已挂起省电 · 切回即可 &lt;300ms 恢复现场</string>
+    <string name="notif_action_freeze">冻结</string>
+    <string name="notif_action_thaw">唤醒</string>
+    <string name="notif_action_stop">停止</string>
+
+    <string name="tile_label">Kestrel 红隼</string>
+    <string name="tile_stopped">已停止</string>
+    <string name="tile_plasma">Plasma 6</string>
+    <string name="tile_server">口袋服务器</string>
+    <string name="tile_frozen">已热冻结</string>
+
+    <string name="shortcut_desktop_short">Plasma 桌面</string>
+    <string name="shortcut_desktop_long">直达 Plasma 6 桌面</string>
+    <string name="shortcut_terminal_short">终端</string>
+    <string name="shortcut_terminal_long">打开 Debian 13 终端</string>
+    <string name="shortcut_freeze_short">热冻结</string>
+    <string name="shortcut_freeze_long">切换热冻结 / 唤醒</string>
+</resources>

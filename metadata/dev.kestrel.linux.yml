@@ -1,0 +1,32 @@
+Categories:
+  - System
+  - Development
+License: GPL-3.0-or-later
+AuthorName: Kestrel Contributors
+SourceCode: https://github.com/kestrel-linux/kestrel
+IssueTracker: https://github.com/kestrel-linux/kestrel/issues
+
+AutoName: Kestrel
+Summary: Next-gen Debian 13 + KDE Plasma 6 Linux workstation for Android 15/16+
+Description: |-
+  Kestrel pairs a deeply tuned Debian 13 (Trixie, ARM64) + KDE Plasma 6 Wayland
+  environment with an adaptive 3-tier engine (AVF/pKVM, ADB-tuned Userspace
+  fallback, and Root Native Container), native 120Hz terminal, external display
+  Desktop Mode, SAF file integration, Smart Freeze, USB OTG bridge, and Pocket
+  Server mode.
+
+RepoType: git
+Repo: https://github.com/kestrel-linux/kestrel.git
+
+Builds:
+  - versionName: 1.0.0-alpha.1
+    versionCode: 10000
+    commit: v1.0.0-alpha.1
+    subdir: android/app
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 1.0.0-alpha.1
+CurrentVersionCode: 10000

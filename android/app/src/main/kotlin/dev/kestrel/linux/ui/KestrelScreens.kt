@@ -1,0 +1,1040 @@
+package dev.kestrel.linux.ui
+
+import android.graphics.Bitmap
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import dev.kestrel.linux.R
+import dev.kestrel.linux.bridge.CheckSeverity
+import dev.kestrel.linux.bridge.DoctorReport
+import dev.kestrel.linux.bridge.LiveSystemMetrics
+import dev.kestrel.linux.bridge.SnapshotItem
+import dev.kestrel.linux.bridge.UsbAttachedDevice
+import dev.kestrel.linux.runtime.ContainerBootState
+import dev.kestrel.linux.runtime.PerformanceProfile
+import dev.kestrel.linux.runtime.TerminalTabInfo
+import dev.kestrel.linux.service.ServiceRunMode
+import dev.kestrel.linux.ui.terminal.KestrelTerminalView
+import dev.kestrel.linux.ui.theme.KestrelColors
+import java.io.File
+import java.util.Locale
+
+@Composable
+fun CockpitScreen(
+    runMode: ServiceRunMode,
+    doctorReport: DoctorReport,
+    liveMetrics: LiveSystemMetrics?,
+    desktopPreview: Bitmap?,
+    desktopRunning: Boolean,
+    externalDisplayCount: Int,
+    snapshots: List<SnapshotItem>,
+    listeningPorts: List<Int>,
+    lanIp: String,
+    performanceProfile: PerformanceProfile,
+    proxyEnabled: Boolean,
+    proxyEndpoint: String,
+    homeDir: File,
+    onEnterTerminal: () -> Unit,
+    onLaunchExternalDesktop: () -> Unit,
+    onStartHeadless: () -> Unit,
+    onToggleFreeze: () -> Unit,
+    onStop: () -> Unit,
+    onSelectPerformanceProfile: (PerformanceProfile) -> Unit,
+    onApplyProxy: (Boolean, String) -> Unit,
+    onCreateSnapshot: () -> Unit,
+    onRollbackSnapshot: (String) -> Unit,
+    onFactoryResetKeepHome: () -> Unit,
+    onCopyText: (String, String) -> Unit,
+    onExportHomeFile: (File) -> Unit,
+    onOpenCommandPod: () -> Unit,
+    onOpenAppDrawer: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+) {
+    val localized = remember(doctorReport) { DoctorLocalizer.localizeReport(doctorReport) }
+    var showSnapshots by remember { mutableStateOf(false) }
+    var showPortsDialog by remember { mutableStateOf(false) }
+    var showProxyDialog by remember { mutableStateOf(false) }
+    var showHomeBrowser by remember { mutableStateOf(false) }
+
+    val (statusLabel, statusColor, pulsing) = when (runMode) {
+        ServiceRunMode.STOPPED -> Triple("未启动", KestrelColors.Muted, false)
+        ServiceRunMode.DESKTOP_RUNNING -> Triple("运行中", KestrelColors.Mint, true)
+        ServiceRunMode.HEADLESS_SERVER -> Triple("服务器", KestrelColors.Vermilion, true)
+        ServiceRunMode.SMART_FROZEN -> Triple("已冻结", Color(0xFF60A5FA), false)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF050608))
+            .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        // Minimal Swiss Top Bar
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_kestrel_mark),
+                    contentDescription = "Kestrel",
+                    tint = Color.Unspecified,
+                    modifier = Modifier.size(26.dp),
+                )
+                Text(
+                    text = "Kestrel",
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.3).sp,
+                    color = KestrelColors.Titanium,
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = "⌘ 指令",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = KestrelColors.Titanium,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFF12151C))
+                        .border(0.5.dp, Color(0xFF262C38), RoundedCornerShape(999.dp))
+                        .clickable { onOpenCommandPod() }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                )
+                LiveStatusBadge(label = statusLabel, color = statusColor, pulsing = pulsing)
+            }
+        }
+
+        // Hero Live Plasma 6 Viewport (real framebuffer preview + thermal freeze phase transition)
+        KestrelLiveViewport(
+            previewBitmap = desktopPreview,
+            isRunning = desktopRunning || runMode == ServiceRunMode.DESKTOP_RUNNING,
+            isFrozen = runMode == ServiceRunMode.SMART_FROZEN,
+            subtitle = "Debian 13 · KDE Plasma 6 · ${DoctorLocalizer.tierLabel(localized.recommendedTier)}",
+            onClick = onLaunchExternalDesktop,
+        )
+
+        // Frameless 3-Column Tabular Telemetry Strip (pure high-signal numbers, zero fluff)
+        val memUsedGb = (liveMetrics?.memUsedBytes ?: 0L) / (1024f * 1024f * 1024f)
+        val memTotalGb = (liveMetrics?.memTotalBytes ?: 0L) / (1024f * 1024f * 1024f)
+        val primeGhz = ((liveMetrics?.cpuCores?.maxOfOrNull { it.currentKhz } ?: 0) / 1_000_000f)
+        val coreCount = liveMetrics?.cpuCores?.size ?: 8
+        val tempC = liveMetrics?.thermals?.firstOrNull()?.tempCelsius ?: 0f
+
+        Column {
+            Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(Color(0xFF1A1E26)))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("处理器", fontSize = 11.sp, color = KestrelColors.Muted)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    NumericTickerText(
+                        text = if (primeGhz > 0.1f) "${coreCount}C · %.2fGHz".format(Locale.US, primeGhz) else "${coreCount} 核",
+                        fontSize = 13.5.sp,
+                    )
+                }
+                Box(modifier = Modifier.width(0.5.dp).height(26.dp).background(Color(0xFF1E232D)))
+                Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text("内存", fontSize = 11.sp, color = KestrelColors.Muted)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    NumericTickerText(
+                        text = if (memTotalGb > 0f) "%.1f/%.1fG".format(Locale.US, memUsedGb, memTotalGb) else "--",
+                        color = KestrelColors.Mint,
+                        fontSize = 13.5.sp,
+                    )
+                }
+                Box(modifier = Modifier.width(0.5.dp).height(26.dp).background(Color(0xFF1E232D)))
+                Column(modifier = Modifier.weight(0.75f).padding(start = 12.dp)) {
+                    Text("温度", fontSize = 11.sp, color = KestrelColors.Muted)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    NumericTickerText(
+                        text = if (tempC > 0f) "%.1f°C".format(Locale.US, tempC) else "--",
+                        color = if (tempC >= 45f) KestrelColors.Vermilion else KestrelColors.Titanium,
+                        fontSize = 13.5.sp,
+                    )
+                }
+            }
+            Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(Color(0xFF1A1E26)))
+        }
+
+        // Clean Primary Dual Action Row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            TactileActionButton(
+                label = if (externalDisplayCount > 0) "外接屏桌面 ($externalDisplayCount)" else "进入桌面",
+                iconRes = R.drawable.ic_nav_cockpit,
+                primary = true,
+                onClick = onLaunchExternalDesktop,
+                modifier = Modifier.weight(1.35f),
+            )
+            TactileActionButton(
+                label = "全屏终端",
+                iconRes = R.drawable.ic_nav_terminal,
+                onClick = onEnterTerminal,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        // Machined 3-Detent Performance Switch (静音 / 均衡 / 性能)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("性能档位", fontSize = 12.sp, color = KestrelColors.Steel, fontWeight = FontWeight.Medium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (runMode == ServiceRunMode.SMART_FROZEN) "唤醒" else "热冻结",
+                        fontSize = 11.5.sp,
+                        color = if (runMode == ServiceRunMode.SMART_FROZEN) Color(0xFF60A5FA) else KestrelColors.Steel,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0xFF12151C))
+                            .clickable { onToggleFreeze() }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                    if (runMode != ServiceRunMode.STOPPED) {
+                        Text(
+                            text = "停止",
+                            fontSize = 11.5.sp,
+                            color = Color(0xFFFF6B6D),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0x1AFF4D4F))
+                                .clickable { onStop() }
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
+            MechanicalDetentSwitch(
+                options = listOf("静音续航", "均衡日常", "编译狂暴"),
+                selectedIndex = when (performanceProfile) {
+                    PerformanceProfile.ECO -> 0
+                    PerformanceProfile.BALANCED -> 1
+                    PerformanceProfile.BOOST -> 2
+                },
+                onSelect = { idx ->
+                    onSelectPerformanceProfile(
+                        when (idx) {
+                            0 -> PerformanceProfile.ECO
+                            2 -> PerformanceProfile.BOOST
+                            else -> PerformanceProfile.BALANCED
+                        },
+                    )
+                },
+            )
+        }
+
+        // Linear-Style Hairline Structured Feature List (zero bloated card nesting)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            PrecisionListRow(
+                title = "端口与远程 SSH",
+                subtitle = "局域网 $lanIp · 自动发现监听端口与二维码",
+                badge = if (listeningPorts.isNotEmpty()) "${listeningPorts.size} 个端口" else "SSH",
+                badgeColor = if (listeningPorts.isNotEmpty()) KestrelColors.Mint else KestrelColors.Steel,
+                onClick = { showPortsDialog = true },
+            )
+            PrecisionListRow(
+                title = "管理 /home 文件",
+                subtitle = "支持从系统分享直传至 /home/Inbox 与导出到相册/下载",
+                badge = "文件",
+                onClick = { showHomeBrowser = true },
+            )
+            PrecisionListRow(
+                title = "网络与代理桥接",
+                subtitle = "自动同步手机 DNS · 统一配置终端、git 与 Firefox 代理",
+                badge = if (proxyEnabled) proxyEndpoint else "直连",
+                badgeColor = if (proxyEnabled) KestrelColors.Vermilion else KestrelColors.Steel,
+                onClick = { showProxyDialog = true },
+            )
+            PrecisionListRow(
+                title = "系统快照与无损重置",
+                subtitle = "独立 /home 卷保护，随时 1 秒回滚系统层",
+                badge = "${snapshots.size} 份快照",
+                onClick = { showSnapshots = !showSnapshots },
+            )
+            AnimatedVisibility(visible = showSnapshots) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        TactileActionButton(label = "+ 创建快照", onClick = onCreateSnapshot, modifier = Modifier.weight(1f))
+                        TactileActionButton(label = "保留 /home 重置", danger = true, onClick = onFactoryResetKeepHome, modifier = Modifier.weight(1f))
+                    }
+                    snapshots.forEach { snap ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF0C0E12))
+                                .border(0.5.dp, Color(0xFF1E232D), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(snap.name, fontSize = 12.5.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Titanium)
+                                Text("${snap.createdAt} · ${snap.sizeMb} MB", fontSize = 11.sp, color = KestrelColors.Muted)
+                            }
+                            Text(
+                                text = "回滚",
+                                fontSize = 12.sp,
+                                color = KestrelColors.Vermilion,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .clickable { onRollbackSnapshot(snap.id) }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            PrecisionListRow(
+                title = "Linux 应用与主屏快捷方式",
+                subtitle = "自动发现 Debian 已安装应用，支持一键固定到安卓主屏直启",
+                badge = "应用台",
+                badgeColor = KestrelColors.Mint,
+                onClick = onOpenAppDrawer,
+            )
+            PrecisionListRow(
+                title = "系统设置、镜像源与诊断",
+                subtitle = "防杀后台白名单 · 手机存储直通 · 国内 APT 源 · SSH 公钥 · 导出诊断包",
+                badge = "设置",
+                onClick = onOpenSettings,
+            )
+            PrecisionListRow(
+                title = "无头服务器模式",
+                subtitle = "关闭图形界面低功耗挂机运行编译与 SSH 服务",
+                badge = if (runMode == ServiceRunMode.HEADLESS_SERVER) "运行中" else "切换",
+                badgeColor = if (runMode == ServiceRunMode.HEADLESS_SERVER) KestrelColors.Vermilion else KestrelColors.Steel,
+                showDivider = false,
+                onClick = onStartHeadless,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(92.dp))
+    }
+
+    // Modal 1: LAN Ports & Remote-SSH QR Dialog
+    if (showPortsDialog) {
+        val sshCmd = "ssh root@$lanIp -p 2222"
+        AlertDialog(
+            onDismissRequest = { showPortsDialog = false },
+            containerColor = Color(0xFF0E1015),
+            title = { Text("局域网端口与 Remote-SSH", color = KestrelColors.Titanium, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    LanEndpointMatrixCanvas(payload = sshCmd)
+                    Text(sshCmd, fontFamily = FontFamily.Monospace, fontSize = 12.5.sp, color = KestrelColors.Mint)
+                    if (listeningPorts.isEmpty()) {
+                        Text("当前未检测到外部监听端口（可在终端运行 sshd 或 python3 -m http.server 8080）", fontSize = 11.5.sp, color = KestrelColors.Muted)
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            listeningPorts.forEach { port ->
+                                val url = "http://$lanIp:$port"
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFF151821))
+                                        .clickable { onCopyText("端口地址", url) }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(":$port", fontFamily = FontFamily.Monospace, color = KestrelColors.Vermilion, fontWeight = FontWeight.Bold)
+                                    Text(url, fontFamily = FontFamily.Monospace, fontSize = 11.5.sp, color = KestrelColors.Titanium)
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onCopyText("SSH 命令", sshCmd); showPortsDialog = false }) {
+                    Text("复制 SSH 命令", color = KestrelColors.Vermilion)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPortsDialog = false }) { Text("关闭", color = KestrelColors.Steel) }
+            },
+        )
+    }
+
+    // Modal 2: Network Proxy Bridge Dialog
+    if (showProxyDialog) {
+        var enabledState by remember(proxyEnabled) { mutableStateOf(proxyEnabled) }
+        var endpointState by remember(proxyEndpoint) { mutableStateOf(proxyEndpoint) }
+        AlertDialog(
+            onDismissRequest = { showProxyDialog = false },
+            containerColor = Color(0xFF0E1015),
+            title = { Text("网络代理桥接", color = KestrelColors.Titanium, fontSize = 16.sp, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("启用 HTTP/HTTPS 代理同步", color = KestrelColors.Titanium, fontSize = 13.5.sp)
+                        Switch(
+                            checked = enabledState,
+                            onCheckedChange = { enabledState = it },
+                            colors = SwitchDefaults.colors(checkedTrackColor = KestrelColors.Vermilion),
+                        )
+                    }
+                    OutlinedTextField(
+                        value = endpointState,
+                        onValueChange = { endpointState = it },
+                        label = { Text("代理地址 (如 127.0.0.1:10808)") },
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = KestrelColors.Vermilion,
+                            unfocusedBorderColor = Color(0xFF282E3A),
+                            focusedTextColor = KestrelColors.Titanium,
+                            unfocusedTextColor = KestrelColors.Titanium,
+                        ),
+                    )
+                    Text("自动同步至 /etc/profile.d、apt 与 Firefox ESR。", fontSize = 11.5.sp, color = KestrelColors.Muted)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onApplyProxy(enabledState, endpointState); showProxyDialog = false }) {
+                    Text("应用配置", color = KestrelColors.Vermilion)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showProxyDialog = false }) { Text("取消", color = KestrelColors.Steel) }
+            },
+        )
+    }
+
+    // Modal 3: Built-in /home File Browser (OEM SAF fallback)
+    if (showHomeBrowser) {
+        var currentDir by remember { mutableStateOf(homeDir) }
+        val entries = remember(currentDir) {
+            currentDir.listFiles()?.sortedWith(compareBy<File> { !it.isDirectory }.thenBy { it.name.lowercase() }).orEmpty()
+        }
+        AlertDialog(
+            onDismissRequest = { showHomeBrowser = false },
+            containerColor = Color(0xFF0E1015),
+            title = {
+                Column {
+                    Text("/home 文件管理", color = KestrelColors.Titanium, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        currentDir.absolutePath.removePrefix(homeDir.absolutePath).ifBlank { "/" },
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = KestrelColors.Muted,
+                    )
+                }
+            },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(300.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    if (currentDir != homeDir) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { currentDir = currentDir.parentFile ?: homeDir }
+                                .padding(vertical = 8.dp),
+                        ) {
+                            Text("← 返回上级目录", fontSize = 13.sp, color = KestrelColors.Vermilion)
+                        }
+                    }
+                    if (entries.isEmpty()) {
+                        Text("目录为空（可从微信/相册通过系统分享直接发送到 /home/Inbox）", fontSize = 12.sp, color = KestrelColors.Muted)
+                    } else {
+                        entries.forEach { file ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFF141820))
+                                    .clickable {
+                                        if (file.isDirectory) currentDir = file else onExportHomeFile(file)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (file.isDirectory) "${file.name}/" else file.name,
+                                    fontSize = 12.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = if (file.isDirectory) KestrelColors.Mint else KestrelColors.Titanium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = if (file.isDirectory) "进入" else "${(file.length() / 1024).coerceAtLeast(1)}KB · 导出",
+                                    fontSize = 11.sp,
+                                    color = KestrelColors.Muted,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHomeBrowser = false }) { Text("关闭", color = KestrelColors.Titanium) }
+            },
+        )
+    }
+}
+
+/**
+ * Full-Screen Immersive Direct-Input TrueColor Terminal with Multi-Tab & 2000-line Scrollback.
+ */
+@Composable
+fun ImmersiveTerminalScreen(
+    bootState: ContainerBootState,
+    statusBanner: String,
+    renderFrame: IntArray?,
+    tabs: List<TerminalTabInfo>,
+    activeTabId: Int,
+    scrollOffset: Int,
+    onBackToCockpit: () -> Unit,
+    onBootOrRestart: () -> Unit,
+    onCreateTab: () -> Unit,
+    onSwitchTab: (Int) -> Unit,
+    onCloseTab: (Int) -> Unit,
+    onScrollLines: (Int) -> Unit,
+    onResetScroll: () -> Unit,
+    onPasteClipboard: () -> Unit,
+    onCopyScreenText: (String) -> Unit = {},
+    onOpenUrl: (String) -> Unit = {},
+    onResizeGrid: (cols: Int, rows: Int) -> Unit,
+    onSendRawBytes: (ByteArray) -> Unit,
+) {
+    var stickyCtrl by remember { mutableStateOf(false) }
+    var stickyAlt by remember { mutableStateOf(false) }
+    var fontSizeSp by remember { mutableStateOf(runCatching { dev.kestrel.linux.KestrelApp.instance.prefs.terminalFontSizeSp }.getOrDefault(12.5f)) }
+    var termViewRef by remember { mutableStateOf<KestrelTerminalView?>(null) }
+    var showUrlPicker by remember { mutableStateOf<List<String>>(emptyList()) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF050608))
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .imePadding(),
+    ) {
+        // Slim Top Multi-Tab & Control Bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF0A0C10))
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            TermMiniChip("←", accent = false) {
+                termViewRef?.hideKeyboard()
+                onBackToCockpit()
+            }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (tabs.isEmpty()) {
+                    Text(statusBanner, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Steel)
+                } else {
+                    tabs.forEach { tab ->
+                        val active = tab.id == activeTabId
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(if (active) Color(0xFFECEFF4) else Color(0xFF151922))
+                                .clickable { onSwitchTab(tab.id) }
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                text = tab.title,
+                                fontSize = 11.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) Color(0xFF07080A) else KestrelColors.Steel,
+                            )
+                            if (tabs.size > 1) {
+                                Text(
+                                    text = "×",
+                                    fontSize = 11.sp,
+                                    color = if (active) Color(0xFF07080A) else KestrelColors.Muted,
+                                    modifier = Modifier.clickable { onCloseTab(tab.id) },
+                                )
+                            }
+                        }
+                    }
+                    TermMiniChip("+") { onCreateTab() }
+                }
+            }
+            TermMiniChip("复") {
+                val txt = KestrelTerminalView.extractVisibleScreenText(renderFrame)
+                if (txt.isNotEmpty()) onCopyScreenText(txt)
+            }
+            TermMiniChip("链") {
+                val urls = KestrelTerminalView.extractVisibleUrls(renderFrame)
+                if (urls.size == 1) {
+                    onOpenUrl(urls.first())
+                } else if (urls.size > 1) {
+                    showUrlPicker = urls
+                }
+            }
+            TermMiniChip("粘") { onPasteClipboard() }
+            TermMiniChip("清") { onSendRawBytes(byteArrayOf(0x0C)) }
+            TermMiniChip("⌨") { termViewRef?.showKeyboard() }
+            if (bootState == ContainerBootState.IDLE || bootState == ContainerBootState.ERROR) {
+                TermMiniChip("↻", accent = true) { onBootOrRestart() }
+            }
+        }
+
+        Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(Color(0xFF1B1F27)))
+
+        val scrollCb = onScrollLines
+        // True Full-Screen Direct-Input TrueColor Canvas with Touch Scrollback & Floating Scroll-to-Bottom Pill
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    KestrelTerminalView(ctx).apply {
+                        applyFontSize(fontSizeSp)
+                        onGridResized = { c, r -> onResizeGrid(c, r) }
+                        onSendBytes = { bytes ->
+                            onResetScroll()
+                            onSendRawBytes(bytes)
+                        }
+                        this.onScrollLines = { delta -> scrollCb(delta) }
+                        onFontSizeChanged = { sp -> fontSizeSp = sp }
+                        onModifiersConsumed = {
+                            stickyCtrl = false
+                            stickyAlt = false
+                        }
+                        termViewRef = this
+                    }
+                },
+                update = { view ->
+                    view.stickyCtrl = stickyCtrl
+                    view.stickyAlt = stickyAlt
+                    view.updateFrame(renderFrame)
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clipToBounds(),
+            )
+            if (scrollOffset > 0) {
+                Text(
+                    text = "↓ 回到底部",
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color(0xFF07080A),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(14.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(KestrelColors.Vermilion)
+                        .clickable { onResetScroll() }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+        }
+
+        if (showUrlPicker.isNotEmpty()) {
+            AlertDialog(
+                onDismissRequest = { showUrlPicker = emptyList() },
+                containerColor = Color(0xFF0E1015),
+                title = { Text("打开终端中的链接", color = KestrelColors.Titanium, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        showUrlPicker.forEach { url ->
+                            Text(
+                                text = url,
+                                fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = KestrelColors.Mint,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color(0xFF151922))
+                                    .clickable {
+                                        showUrlPicker = emptyList()
+                                        onOpenUrl(url)
+                                    }
+                                    .padding(10.dp),
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { showUrlPicker = emptyList() }) { Text("关闭", color = KestrelColors.Steel) }
+                },
+            )
+        }
+
+        // Compact Geek Extra-Key Bar directly above IME
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF0B0D12))
+                .border(0.5.dp, Color(0xFF1E222B))
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 6.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TermKeyCap("ESC") { onSendRawBytes(byteArrayOf(0x1B)) }
+            TermKeyCap("TAB") { onSendRawBytes(byteArrayOf(0x09)) }
+            TermKeyCap("CTRL", active = stickyCtrl) { stickyCtrl = !stickyCtrl }
+            TermKeyCap("ALT", active = stickyAlt) { stickyAlt = !stickyAlt }
+            TermKeyCap("↑") { onSendRawBytes("\u001B[A".toByteArray()) }
+            TermKeyCap("↓") { onSendRawBytes("\u001B[B".toByteArray()) }
+            TermKeyCap("←") { onSendRawBytes("\u001B[D".toByteArray()) }
+            TermKeyCap("→") { onSendRawBytes("\u001B[C".toByteArray()) }
+            TermKeyCap("/") { onSendRawBytes("/".toByteArray()) }
+            TermKeyCap("-") { onSendRawBytes("-".toByteArray()) }
+            TermKeyCap("_") { onSendRawBytes("_".toByteArray()) }
+            TermKeyCap("|") { onSendRawBytes("|".toByteArray()) }
+            TermKeyCap("~") { onSendRawBytes("~".toByteArray()) }
+            TermKeyCap("HOME") { onSendRawBytes("\u001B[H".toByteArray()) }
+            TermKeyCap("END") { onSendRawBytes("\u001B[F".toByteArray()) }
+            TermKeyCap("PGUP") { onSendRawBytes("\u001B[5~".toByteArray()) }
+            TermKeyCap("PGDN") { onSendRawBytes("\u001B[6~".toByteArray()) }
+        }
+    }
+}
+
+@Composable
+private fun TermMiniChip(label: String, accent: Boolean = false, onClick: () -> Unit) {
+    Text(
+        text = label,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        color = if (accent) KestrelColors.Vermilion else KestrelColors.Titanium,
+        modifier = Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(if (accent) Color(0x22FF5A36) else Color(0xFF151922))
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    )
+}
+
+@Composable
+private fun TermKeyCap(label: String, active: Boolean = false, onClick: () -> Unit) {
+    val view = LocalView.current
+    Text(
+        text = label,
+        fontSize = 11.5.sp,
+        fontFamily = FontFamily.Monospace,
+        fontWeight = FontWeight.SemiBold,
+        color = if (active) Color(0xFF07080A) else KestrelColors.Titanium,
+        modifier = Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(if (active) Color(0xFFECEFF4) else Color(0xFF151922))
+            .border(0.5.dp, if (active) Color.White else Color(0xFF252A36), RoundedCornerShape(7.dp))
+            .clickable {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                onClick()
+            }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    )
+}
+
+/**
+ * Hardware Doctor Screen with Zero-Leave Notification Direct-Reply Wireless Pairing (Shizuku pattern).
+ */
+@Composable
+fun DoctorScreen(
+    report: DoctorReport,
+    hasShizuku: Boolean,
+    onRefreshDoctor: () -> Unit,
+    onStartNotificationPairing: () -> Unit,
+    onApplyFix: (String) -> Unit,
+) {
+    val localized = remember(report) { DoctorLocalizer.localizeReport(report) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF050608))
+            .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("硬件体检", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = KestrelColors.Titanium)
+            Text(
+                text = "重新检测",
+                fontSize = 12.sp,
+                color = KestrelColors.Mint,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0x1A2EE59D))
+                    .clickable { onRefreshDoctor() }
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            )
+        }
+
+        // Grade Summary Strip
+        InstrumentPlate {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                DoctorGradeArc(grade = localized.grade)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = DoctorLocalizer.tierLabel(localized.recommendedTier),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = KestrelColors.Titanium,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = localized.summary,
+                        fontSize = 12.sp,
+                        color = KestrelColors.Steel,
+                    )
+                }
+            }
+        }
+
+        // Zero-Leave Notification Direct-Reply Wireless Debugging Pairing (NO useless in-app TextField!)
+        InstrumentPlate {
+            Text("无线调试无感配对", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Titanium)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Android 切离设置弹窗会使配对码立即失效。点击下方按钮后，Kestrel 将在后台监听配对端口，你在系统设置打开配对码弹窗时，直接下拉通知栏输入 6 位配对码即可完成握手。",
+                fontSize = 12.sp,
+                color = KestrelColors.Steel,
+                lineHeight = 18.sp,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            TactileActionButton(
+                label = if (hasShizuku) "检测到 Shizuku · 也可走通知栏无线配对" else "开启通知栏无线配对并跳转设置",
+                primary = true,
+                onClick = onStartNotificationPairing,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
+        // Clean Diagnostic List
+        Column(modifier = Modifier.fillMaxWidth()) {
+            localized.checks.forEachIndexed { idx, check ->
+                val sevColor = when (check.severity) {
+                    CheckSeverity.Pass -> KestrelColors.Mint
+                    CheckSeverity.Warning -> KestrelColors.Amber
+                    CheckSeverity.Fail -> Color(0xFFFF4D4F)
+                    CheckSeverity.Info -> KestrelColors.Steel
+                }
+                val sevBadge = when (check.severity) {
+                    CheckSeverity.Pass -> "通过"
+                    CheckSeverity.Warning -> "待优化"
+                    CheckSeverity.Fail -> "异常"
+                    CheckSeverity.Info -> "信息"
+                }
+                PrecisionListRow(
+                    title = check.title,
+                    subtitle = check.detail,
+                    badge = if (check.autoFixAction != null) "修复" else sevBadge,
+                    badgeColor = if (check.autoFixAction != null) KestrelColors.Vermilion else sevColor,
+                    showDivider = idx < localized.checks.lastIndex,
+                    onClick = { check.autoFixAction?.let { onApplyFix(it) } },
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(92.dp))
+    }
+}
+
+/**
+ * Hardware Telemetry, USB OTG Real Permission & Pocket Server Battery Guard Screen.
+ */
+@Composable
+fun TelemetryAndUsbScreen(
+    liveMetrics: LiveSystemMetrics?,
+    usbDevices: List<UsbAttachedDevice>,
+    chargeLimitEnabled: Boolean,
+    onToggleChargeLimit: (Boolean) -> Unit,
+    onRequestUsbPermission: (UsbAttachedDevice) -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF050608))
+            .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        Text("性能与外设", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = KestrelColors.Titanium)
+
+        InstrumentPlate {
+            if (liveMetrics != null && liveMetrics.cpuCores.isNotEmpty()) {
+                SiliconCoreEqualizer(cores = liveMetrics.cpuCores)
+            } else {
+                Text("正在读取核心频率...", fontSize = 12.5.sp, color = KestrelColors.Muted)
+            }
+            if (liveMetrics != null) {
+                Spacer(modifier = Modifier.height(14.dp))
+                Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(Color(0xFF1A1E26)))
+                Spacer(modifier = Modifier.height(12.dp))
+                val gb = 1024f * 1024f * 1024f
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column {
+                        Text("物理内存", fontSize = 11.sp, color = KestrelColors.Muted)
+                        NumericTickerText(
+                            text = "%.2f / %.2f GB".format(Locale.US, liveMetrics.memUsedBytes / gb, liveMetrics.memTotalBytes / gb),
+                            color = KestrelColors.Mint,
+                            fontSize = 13.5.sp,
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("ZRAM / Swap", fontSize = 11.sp, color = KestrelColors.Muted)
+                        NumericTickerText(
+                            text = "%.2f / %.2f GB".format(Locale.US, liveMetrics.swapUsedBytes / gb, liveMetrics.swapTotalBytes / gb),
+                            color = KestrelColors.Titanium,
+                            fontSize = 13.5.sp,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Pocket Server Charging Protection
+        InstrumentPlate {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("口袋服务器停充保护", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Titanium)
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text("插电长时间跑编译/SSH 时限制电量在 80%（Root 解锁底层旁路供电）", fontSize = 11.5.sp, color = KestrelColors.Steel)
+                }
+                Switch(
+                    checked = chargeLimitEnabled,
+                    onCheckedChange = onToggleChargeLimit,
+                    colors = SwitchDefaults.colors(checkedTrackColor = KestrelColors.Vermilion),
+                )
+            }
+        }
+
+        // USB OTG Peripherals Bridge
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text("USB OTG 外设桥接", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Steel)
+            Spacer(modifier = Modifier.height(8.dp))
+            if (usbDevices.isEmpty()) {
+                InstrumentPlate {
+                    Text(
+                        "未检测到 USB OTG 外设。插入 CH340 / CP210x 串口调试器、ST-Link 或外置设备后，可在此一键授权并直通至 Debian 13。",
+                        fontSize = 12.sp,
+                        color = KestrelColors.Muted,
+                        lineHeight = 18.sp,
+                    )
+                }
+            } else {
+                usbDevices.forEachIndexed { idx, dev ->
+                    PrecisionListRow(
+                        title = dev.name,
+                        subtitle = "${dev.busId} · ${dev.transportMode}",
+                        badge = if (dev.attached) "已授权" else "授权桥接",
+                        badgeColor = if (dev.attached) KestrelColors.Mint else KestrelColors.Vermilion,
+                        showDivider = idx < usbDevices.lastIndex,
+                        onClick = { onRequestUsbPermission(dev) },
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(92.dp))
+    }
+}

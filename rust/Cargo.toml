@@ -1,0 +1,47 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/kestrel-proto",
+    "crates/kestrel-runtime",
+    "crates/kestrel-hostd",
+    "crates/kestrel-guestd",
+    "crates/kestrel-cli",
+    "crates/kestrel-term-core",
+    "crates/kestrel-display-bridge",
+    "crates/kestrel-usbip",
+]
+
+[workspace.package]
+version = "1.0.0-alpha.1"
+edition = "2021"
+rust-version = "1.82"
+authors = ["Kestrel Contributors"]
+license = "GPL-3.0-or-later"
+repository = "https://github.com/kestrel-linux/kestrel"
+
+[workspace.dependencies]
+anyhow = "1.0"
+thiserror = "2.0"
+bytes = "1.9"
+prost = "0.13"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.43", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time", "process", "signal"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+sha2 = "0.10"
+hex = "0.4"
+clap = { version = "4.5", features = ["derive"] }
+vte = "0.15"
+bitflags = { version = "2.8", features = ["serde"] }
+libc = "0.2"
+uuid = { version = "1.12", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+flate2 = "1.0"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+panic = "abort"

@@ -1,0 +1,12 @@
+[package]
+name = "kestrel-usbip"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Dual-mode USB OTG bridge (USB/IP protocol + userspace serial adapter PTY proxy)"
+
+[dependencies]
+bytes.workspace = true
+kestrel-proto = { path = "../kestrel-proto" }
+serde.workspace = true
+thiserror.workspace = true

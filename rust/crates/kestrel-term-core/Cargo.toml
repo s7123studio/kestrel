@@ -1,0 +1,11 @@
+[package]
+name = "kestrel-term-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "120Hz-ready VT100/ANSI/TrueColor terminal grid engine for Kestrel"
+
+[dependencies]
+bitflags.workspace = true
+serde.workspace = true
+vte.workspace = true

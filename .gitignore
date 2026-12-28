@@ -1,0 +1,25 @@
+# Build outputs & caches
+android/.gradle/
+android/build/
+android/*/build/
+android/local.properties
+*.apk
+*.aab
+*.iml
+.idea/
+.DS_Store
+Thumbs.db
+
+# Rust build artifacts
+rust/target/
+
+# Large prebuilt rootfs tarballs (hosted via GitHub Releases / R2)
+android/app/src/main/assets/*.tgz
+*.tar.gz
+*.tgz
+
+# Local temporary scratch
+scratch/
+*.log
+__pycache__/
+*.pyc

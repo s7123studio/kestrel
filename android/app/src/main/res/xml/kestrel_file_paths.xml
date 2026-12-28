@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path name="kestrel_home" path="kestrel-runtime/home/" />
+    <files-path name="kestrel_rootfs" path="kestrel-runtime/rootfs/" />
+    <files-path name="kestrel_run" path="kestrel-runtime/run/" />
+    <cache-path name="kestrel_cache" path="." />
+</paths>

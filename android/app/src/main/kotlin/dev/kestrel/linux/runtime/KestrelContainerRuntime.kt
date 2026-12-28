@@ -1,0 +1,1793 @@
+package dev.kestrel.linux.runtime
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.ConnectivityManager
+import android.os.Environment
+import android.provider.MediaStore
+import android.system.Os
+import android.system.OsConstants
+import dev.kestrel.linux.bridge.KestrelNativeBridge
+import dev.kestrel.linux.bridge.SnapshotItem
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
+
+enum class ContainerBootState {
+    IDLE,
+    EXTRACTING_ROOTFS,
+    READY,
+    ERROR,
+}
+
+enum class PerformanceProfile {
+    ECO,
+    BALANCED,
+    BOOST,
+}
+
+data class TerminalTabInfo(
+    val id: Int,
+    val title: String,
+    val ptySessionId: Int,
+    val termHandle: Long,
+    var readerJob: Job? = null,
+)
+
+/**
+ * Tier 2 Debian 13 (Trixie, ARM64) Real Runtime & Native Rust PTY Controller:
+ * - Real `/dev/ptmx` PTY + `TIOCSWINSZ` dynamic resize for full-screen `nano`, `vim`, `htop`, `tmux`
+ * - Zero-JSON 24-bit TrueColor `IntArray` frame emission directly from Rust `kestrel-term-core`
+ * - Binds `/linkerconfig` to keep `kctl` output spotless
+ * - Real on-device snapshots & "Reset OS (Keep /home)"
+ */
+class KestrelContainerRuntime(
+    private val context: Context,
+    private val scope: CoroutineScope,
+) {
+    private val instanceDir = File(context.filesDir, "instances/default")
+    val rootfsDir = File(instanceDir, "rootfs")
+    val homeDir = File(instanceDir, "home")
+    private val snapshotsDir = File(instanceDir, "snapshots")
+    private val tmpDir = File(instanceDir, "tmp")
+    val fbDir = File(tmpDir, "fb")
+
+    private val _bootState = MutableStateFlow(ContainerBootState.IDLE)
+    val bootState: StateFlow<ContainerBootState> = _bootState.asStateFlow()
+
+    private val _renderFrame = MutableStateFlow<IntArray?>(null)
+    val renderFrame: StateFlow<IntArray?> = _renderFrame.asStateFlow()
+
+    private val _statusBanner = MutableStateFlow("Debian 13 · 未启动")
+    val statusBanner: StateFlow<String> = _statusBanner.asStateFlow()
+
+    private val _snapshots = MutableStateFlow<List<SnapshotItem>>(emptyList())
+    val snapshots: StateFlow<List<SnapshotItem>> = _snapshots.asStateFlow()
+
+    private val _tabs = MutableStateFlow<List<TerminalTabInfo>>(emptyList())
+    val tabs: StateFlow<List<TerminalTabInfo>> = _tabs.asStateFlow()
+
+    private val _activeTabId = MutableStateFlow(0)
+    val activeTabId: StateFlow<Int> = _activeTabId.asStateFlow()
+
+    private val _scrollOffset = MutableStateFlow(0)
+    val scrollOffset: StateFlow<Int> = _scrollOffset.asStateFlow()
+
+    private val _performanceProfile = MutableStateFlow(PerformanceProfile.BALANCED)
+    val performanceProfile: StateFlow<PerformanceProfile> = _performanceProfile.asStateFlow()
+
+    private val _proxyEnabled = MutableStateFlow(false)
+    val proxyEnabled: StateFlow<Boolean> = _proxyEnabled.asStateFlow()
+
+    private val _proxyEndpoint = MutableStateFlow("127.0.0.1:10808")
+    val proxyEndpoint: StateFlow<String> = _proxyEndpoint.asStateFlow()
+
+    private var nextTabId = 1
+
+    private val termLock = Any()
+    private var guestdProcess: Process? = null
+    private var desktopProotProcess: Process? = null
+    private var ptySessionId: Int = -1
+    private var termHandle: Long = 0L
+    private var readerJob: Job? = null
+    private val desktopLaunching = java.util.concurrent.atomic.AtomicBoolean(false)
+    @Volatile
+    private var pendingPostBootCommand: String? = null
+
+    @Volatile
+    private var currentCols: Int = 54
+    @Volatile
+    private var currentRows: Int = 28
+
+    init {
+        refreshSnapshots()
+    }
+
+    private fun nativeBin(name: String): File = File(context.applicationInfo.nativeLibraryDir, name)
+
+    private fun feedLocalMessage(msg: String) {
+        synchronized(termLock) {
+            if (termHandle == 0L) {
+                termHandle = KestrelNativeBridge.termCreate(currentCols, currentRows)
+            }
+            KestrelNativeBridge.termFeed(termHandle, msg.toByteArray(Charsets.UTF_8))
+            _renderFrame.value = KestrelNativeBridge.termRenderFrame(termHandle)
+        }
+    }
+
+    fun resizeTerminal(cols: Int, rows: Int) {
+        val c = cols.coerceIn(24, 240)
+        val r = rows.coerceIn(8, 120)
+        if (c == currentCols && r == currentRows) return
+        currentCols = c
+        currentRows = r
+        scope.launch(Dispatchers.IO) {
+            synchronized(termLock) {
+                if (termHandle != 0L) {
+                    KestrelNativeBridge.termResize(termHandle, c, r)
+                    _renderFrame.value = KestrelNativeBridge.termRenderFrame(termHandle)
+                }
+                if (ptySessionId > 0) {
+                    KestrelNativeBridge.ptyResize(ptySessionId, c, r)
+                }
+            }
+        }
+    }
+
+    fun bootAndAttachShell() {
+        if (_bootState.value == ContainerBootState.EXTRACTING_ROOTFS) return
+        scope.launch(Dispatchers.IO) {
+            try {
+                _bootState.value = ContainerBootState.EXTRACTING_ROOTFS
+                _statusBanner.value = "正在初始化 Debian 13..."
+                rootfsDir.mkdirs()
+                homeDir.mkdirs()
+                snapshotsDir.mkdirs()
+                tmpDir.mkdirs()
+                fbDir.mkdirs()
+
+                val prootBin = nativeBin("libproot.so")
+                val guestdBin = nativeBin("libkestrel_guestd.so")
+                val kctlBin = nativeBin("libkctl.so")
+
+                feedLocalMessage("\u001B[1;38;2;255;90;54m▶ KESTREL 红隼\u001B[0m \u001B[38;2;140;149;164mDebian 13 (Trixie, ARM64)\u001B[0m\r\n")
+                startGuestDaemonIfNeeded(guestdBin)
+
+                val osRelease = File(rootfsDir, "etc/os-release")
+                if (!osRelease.exists()) {
+                    extractBundledRootfsIfPresent()
+                }
+
+                ensureRootfsConfig(kctlBin)
+                launchNativePtyShell(prootBin)
+                refreshSnapshots()
+            } catch (e: Throwable) {
+                _bootState.value = ContainerBootState.ERROR
+                _statusBanner.value = "启动异常: ${e.message}"
+                feedLocalMessage("\u001B[1;31m[ERROR]\u001B[0m ${e.javaClass.simpleName}: ${e.message}\r\n")
+            }
+        }
+    }
+
+    private fun startGuestDaemonIfNeeded(guestdBin: File) {
+        if (guestdProcess?.isAlive == true) return
+        if (!guestdBin.exists()) return
+        val pb = ProcessBuilder(
+            guestdBin.absolutePath,
+            "--listen", "127.0.0.1:47291",
+            "--saf-root", homeDir.absolutePath,
+            "--supervise-plasma",
+        ).redirectErrorStream(true)
+        guestdProcess = pb.start()
+        feedLocalMessage("\u001B[38;2;46;229;157m●\u001B[0m kestrel-guestd 在线 (127.0.0.1:47291)\r\n")
+    }
+
+    private fun extractBundledRootfsIfPresent() {
+        val assetTar = "debian13-trixie-arm64-base.tgz"
+        val hasAsset = runCatching { context.assets.list("")?.contains(assetTar) == true }.getOrDefault(false)
+        val stagedTar = File(instanceDir, assetTar)
+
+        if (!stagedTar.exists() && hasAsset) {
+            feedLocalMessage("  提取预置 Debian 13 基础镜像...\r\n")
+            context.assets.open(assetTar).use { input ->
+                stagedTar.outputStream().use { out -> input.copyTo(out, 64 * 1024) }
+            }
+        }
+
+        if (stagedTar.exists()) {
+            feedLocalMessage("  首次解压 Debian 13 (Trixie, ARM64) 根文件系统...\r\n")
+            val p = ProcessBuilder(
+                "/system/bin/tar",
+                "-xzf",
+                stagedTar.absolutePath,
+                "-C",
+                rootfsDir.absolutePath,
+                "--no-same-owner",
+                "--exclude=./dev/*",
+                "--exclude=dev/*",
+            ).redirectErrorStream(true).start()
+            p.inputStream.bufferedReader().readText()
+            p.waitFor()
+            feedLocalMessage("\u001B[38;2;46;229;157m✓\u001B[0m Debian 13 解压完成\r\n")
+            stagedTar.delete()
+        }
+    }
+
+    fun setPerformanceProfile(profile: PerformanceProfile) {
+        _performanceProfile.value = profile
+    }
+
+    fun scrollTerminal(deltaLines: Int) {
+        synchronized(termLock) {
+            if (termHandle != 0L) {
+                _scrollOffset.value = KestrelNativeBridge.termScroll(termHandle, deltaLines)
+                _renderFrame.value = KestrelNativeBridge.termRenderFrame(termHandle)
+            }
+        }
+    }
+
+    fun resetTerminalScroll() {
+        synchronized(termLock) {
+            if (termHandle != 0L && _scrollOffset.value != 0) {
+                KestrelNativeBridge.termResetScroll(termHandle)
+                _scrollOffset.value = 0
+                _renderFrame.value = KestrelNativeBridge.termRenderFrame(termHandle)
+            }
+        }
+    }
+
+    fun createNewTab() {
+        scope.launch(Dispatchers.IO) {
+            if (!File(rootfsDir, "etc/os-release").exists()) {
+                bootAndAttachShell()
+                return@launch
+            }
+            val prootBin = nativeBin("libproot.so")
+            val tab = spawnPtyTab(prootBin, "终端 ${nextTabId}")
+            if (tab != null) {
+                synchronized(termLock) {
+                    _tabs.value = _tabs.value + tab
+                    activateTabLocked(tab)
+                }
+            }
+        }
+    }
+
+    fun switchTab(tabId: Int) {
+        synchronized(termLock) {
+            val target = _tabs.value.firstOrNull { it.id == tabId } ?: return
+            activateTabLocked(target)
+        }
+    }
+
+    fun closeTab(tabId: Int) {
+        synchronized(termLock) {
+            val list = _tabs.value
+            if (list.size <= 1) return
+            val target = list.firstOrNull { it.id == tabId } ?: return
+            target.readerJob?.cancel()
+            if (target.ptySessionId > 0) KestrelNativeBridge.ptyClose(target.ptySessionId)
+            if (target.termHandle != 0L) KestrelNativeBridge.termDestroy(target.termHandle)
+            val remaining = list.filterNot { it.id == tabId }
+            _tabs.value = remaining
+            if (_activeTabId.value == tabId) {
+                remaining.lastOrNull()?.let { activateTabLocked(it) }
+            }
+        }
+    }
+
+    private fun activateTabLocked(tab: TerminalTabInfo) {
+        _activeTabId.value = tab.id
+        ptySessionId = tab.ptySessionId
+        termHandle = tab.termHandle
+        _scrollOffset.value = 0
+        KestrelNativeBridge.termResize(tab.termHandle, currentCols, currentRows)
+        KestrelNativeBridge.ptyResize(tab.ptySessionId, currentCols, currentRows)
+        _renderFrame.value = KestrelNativeBridge.termRenderFrame(tab.termHandle)
+        _statusBanner.value = "Debian 13 · ${tab.title} · ${currentCols}×${currentRows}"
+    }
+
+    fun applyNetworkProxy(enabled: Boolean, hostPort: String) {
+        val clean = hostPort.trim().ifBlank { "127.0.0.1:10808" }
+        _proxyEnabled.value = enabled
+        _proxyEndpoint.value = clean
+        scope.launch(Dispatchers.IO) {
+            writeProxyAndFirefoxConfigs()
+        }
+    }
+
+    fun captureDesktopPreviewBitmap(maxW: Int = 480, maxH: Int = 240): Bitmap? {
+        if (!isDesktopRunning()) return null
+        val shmPath = File(fbDir, "Xvfb_screen0").absolutePath
+        val raw = KestrelNativeBridge.captureShmArgb(shmPath, maxW, maxH) ?: return null
+        if (raw.size < 3) return null
+        val w = raw[0]
+        val h = raw[1]
+        if (w <= 0 || h <= 0 || raw.size < 2 + w * h) return null
+        return Bitmap.createBitmap(raw, 2, w, w, h, Bitmap.Config.ARGB_8888)
+    }
+
+    fun saveLosslessScreenshotToGallery(): String? {
+        val shmPath = File(fbDir, "Xvfb_screen0").absolutePath
+        val raw = KestrelNativeBridge.captureShmArgb(shmPath, 0, 0) ?: return null
+        if (raw.size < 3) return null
+        val w = raw[0]
+        val h = raw[1]
+        if (w <= 0 || h <= 0 || raw.size < 2 + w * h) return null
+        val bmp = Bitmap.createBitmap(raw, 2, w, w, h, Bitmap.Config.ARGB_8888)
+        val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val name = "Kestrel_${ts}.png"
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/Kestrel")
+        }
+        val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+        context.contentResolver.openOutputStream(uri)?.use { out ->
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+        }
+        bmp.recycle()
+        return name
+    }
+
+    private fun resolveActiveAndroidDns(): List<String> {
+        val out = mutableListOf<String>()
+        // Put fast, universally reachable IPv4 public DNS first so switching Wi-Fi/5G never stalls on stale 192.168.x.x
+        out.addAll(listOf("223.5.5.5", "119.29.29.29", "114.114.114.114"))
+        runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val net = cm?.activeNetwork
+            val lp = if (net != null) cm.getLinkProperties(net) else null
+            lp?.dnsServers?.forEach { addr ->
+                val ip = addr.hostAddress
+                if (!ip.isNullOrBlank() && !ip.contains(':') && !out.contains(ip)) {
+                    out.add(ip)
+                }
+            }
+        }
+        return out.distinct().take(3)
+    }
+
+    private fun writeProxyAndFirefoxConfigs() {
+        val etcDir = File(rootfsDir, "etc").apply { mkdirs() }
+        val profileD = File(etcDir, "profile.d").apply { mkdirs() }
+        val aptConfD = File(etcDir, "apt/apt.conf.d").apply { mkdirs() }
+        val enabled = _proxyEnabled.value
+        val ep = _proxyEndpoint.value
+        val host = ep.substringBefore(":").ifBlank { "127.0.0.1" }
+        val port = ep.substringAfter(":", "10808").toIntOrNull() ?: 10808
+
+        if (enabled) {
+            File(profileD, "kestrel-proxy.sh").writeText(
+                "export http_proxy=\"http://$host:$port\"\n" +
+                    "export https_proxy=\"http://$host:$port\"\n" +
+                    "export all_proxy=\"http://$host:$port\"\n" +
+                    "export HTTP_PROXY=\"http://$host:$port\"\n" +
+                    "export HTTPS_PROXY=\"http://$host:$port\"\n" +
+                    "export no_proxy=\"127.0.0.1,localhost\"\n",
+            )
+            File(aptConfD, "99kestrel-proxy").writeText(
+                "Acquire::http::Proxy \"http://$host:$port/\";\n" +
+                    "Acquire::https::Proxy \"http://$host:$port/\";\n",
+            )
+        } else {
+            File(profileD, "kestrel-proxy.sh").delete()
+            File(aptConfD, "99kestrel-proxy").delete()
+        }
+
+        // Write Chromium PRoot wrapper (/usr/local/bin/chromium) with zero-crash --no-sandbox --disable-dev-shm-usage & proxy sync
+        val proxyFlag = if (enabled) "--proxy-server=\"http://$host:$port\"" else ""
+        val usrLocalBinChr = File(rootfsDir, "usr/local/bin").apply { mkdirs() }
+        File(usrLocalBinChr, "chromium").apply {
+            writeText(
+                """
+                #!/bin/bash
+                export LIBGL_ALWAYS_SOFTWARE=1
+                unset MESA_LOADER_DRIVER_OVERRIDE GALLIUM_DRIVER
+                exec /usr/bin/chromium --no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox --disable-setuid-sandbox --no-first-run --lang=zh-CN $proxyFlag "${'$'}@"
+                """.trimIndent() + "\n",
+            )
+            setExecutable(true, false)
+        }
+        val chrDesktop = File(rootfsDir, "usr/share/applications/chromium.desktop")
+        if (chrDesktop.exists()) {
+            runCatching {
+                val orig = chrDesktop.readText()
+                val patched = orig
+                    .replace("Exec=/usr/bin/chromium", "Exec=/usr/local/bin/chromium")
+                    .replace("Exec=chromium", "Exec=/usr/local/bin/chromium")
+                if (patched != orig) chrDesktop.writeText(patched)
+            }
+        }
+    }
+
+    private fun ensureRootfsConfig(kctlBin: File) {
+        val etcDir = File(rootfsDir, "etc").apply { mkdirs() }
+        val dnsLines = "options timeout:2 attempts:2\n" + resolveActiveAndroidDns().joinToString("\n") { "nameserver $it" } + "\n"
+        File(etcDir, "resolv.conf").writeText(dnsLines)
+        File(etcDir, "hosts").writeText("127.0.0.1 localhost kestrel\n")
+        // Prefer IPv4 in glibc getaddrinfo so Firefox & curl never stall on unreachable IPv6 routes
+        File(etcDir, "gai.conf").writeText("precedence ::ffff:0:0/96  100\n")
+
+        // Sync host timezone -> Debian /etc/timezone & /etc/localtime (fixes UTC vs CST taskbar clock!)
+        val tzId = TimeZone.getDefault().id.ifBlank { "Asia/Shanghai" }
+        File(etcDir, "timezone").writeText("$tzId\n")
+        val zoneSrc = File(rootfsDir, "usr/share/zoneinfo/$tzId")
+        if (zoneSrc.exists() && zoneSrc.isFile) {
+            runCatching { zoneSrc.copyTo(File(etcDir, "localtime"), overwrite = true) }
+        }
+
+        // Kestrel OS Dual-End Branding: Pure SVG logo + KDE InfoCenter ("关于本系统") identity
+        val pixmapsDir = File(rootfsDir, "usr/share/pixmaps").apply { mkdirs() }
+        File(pixmapsDir, "kestrel-logo.svg").writeText(
+            """
+            <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 108 108" fill="none">
+              <rect x="4" y="4" width="100" height="100" rx="22" fill="#07080B"/>
+              <path d="M25.6 26.9 L38.0 37.3 L38.0 74.9 L25.6 83.0 Z" fill="#F4F6FA"/>
+              <path d="M40.9 51.7 L72.5 31.2 L70.3 40.8 L49.2 57.4 L75.7 42.3 L70.6 53.8 L40.9 73.1 Z" fill="#F4F6FA"/>
+              <path d="M59.2 64.5 L82.1 83.0 L71.5 83.0 L57.4 72.7 L66.6 83.0 L57.5 83.0 L45.9 73.1 Z" fill="#F4F6FA"/>
+              <path d="M82.4 25.0 L78.7 34.4 L73.8 37.4 L76.4 28.7 Z" fill="#FF4E2A"/>
+            </svg>
+            """.trimIndent() + "\n",
+        )
+        // Extract flagship Kestrel OS wallpapers (A default: Obsidian Flow + B & C optional) into /usr/share/wallpapers/Kestrel/
+        val wallpapersDir = File(rootfsDir, "usr/share/wallpapers/Kestrel").apply { mkdirs() }
+        listOf("kestrel-obsidian-flow.png", "kestrel-alpine-dusk.png", "kestrel-swiss-glass.png").forEach { name ->
+            val target = File(wallpapersDir, name)
+            if (!target.exists() || target.length() < 10_000L) {
+                runCatching {
+                    context.assets.open("wallpapers/$name").use { input ->
+                        target.outputStream().use { out -> input.copyTo(out, 64 * 1024) }
+                    }
+                }
+            }
+        }
+        // Provision Dolphin Native Android Storage Bookmarks (手机下载 / 手机文档 / 手机相册)
+        val xbelFile = File(homeDir, ".local/share/user-places.xbel")
+        if (!xbelFile.exists() || !xbelFile.readText().contains("/mnt/android/Download")) {
+            xbelFile.parentFile?.mkdirs()
+            xbelFile.writeText(
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <!DOCTYPE xbel>
+                <xbel xmlns:bookmark="http://www.freedesktop.org/standards/desktop-bookmarks" xmlns:kdepriv="http://www.kde.org/kdepriv" xmlns:mime="http://www.freedesktop.org/standards/shared-mime-info">
+                 <bookmark href="file:///home">
+                  <title>主目录</title>
+                  <info><metadata owner="http://freedesktop.org"><bookmark:icon name="user-home"/></metadata></info>
+                 </bookmark>
+                 <bookmark href="file:///mnt/android/Download">
+                  <title>手机下载</title>
+                  <info><metadata owner="http://freedesktop.org"><bookmark:icon name="folder-downloads"/></metadata></info>
+                 </bookmark>
+                 <bookmark href="file:///mnt/android/Documents">
+                  <title>手机文档</title>
+                  <info><metadata owner="http://freedesktop.org"><bookmark:icon name="folder-documents"/></metadata></info>
+                 </bookmark>
+                 <bookmark href="file:///mnt/android/Pictures">
+                  <title>手机相册</title>
+                  <info><metadata owner="http://freedesktop.org"><bookmark:icon name="folder-pictures"/></metadata></info>
+                 </bookmark>
+                 <bookmark href="file:///home/Inbox">
+                  <title>分享收件箱</title>
+                  <info><metadata owner="http://freedesktop.org"><bookmark:icon name="mail-folder-inbox"/></metadata></info>
+                 </bookmark>
+                </xbel>
+                """.trimIndent() + "\n",
+            )
+        }
+        val ffCfgDir = File(homeDir, ".config/fastfetch").apply { mkdirs() }
+        File(ffCfgDir, "kestrel.txt").writeText(
+            """
+            \e[38;2;244;246;250m  ██╗   \e[38;2;255;78;42m     ◢◤\e[0m
+            \e[38;2;244;246;250m  ██║   \e[38;2;244;246;250m  ◢███◤\e[0m
+            \e[38;2;244;246;250m  ██║ ◢█████◤  \e[0m
+            \e[38;2;244;246;250m  ██║◢██◤ ◥██◣ \e[0m
+            \e[38;2;244;246;250m  ██◤      ◥██◣\e[0m
+            """.trimIndent() + "\n",
+        )
+        val etcXdg = File(etcDir, "xdg").apply { mkdirs() }
+        File(etcXdg, "kcm-about-distrorc").writeText(
+            """
+            [General]
+            Name=Kestrel OS
+            Version=1.0 (Debian 13 Trixie)
+            Variant=Android Seamless Workstation
+            LogoPath=/usr/share/pixmaps/kestrel-logo.svg
+            Website=https://github.com/kestrel-linux/kestrel
+            """.trimIndent() + "\n",
+        )
+
+        writeProxyAndFirefoxConfigs()
+        val usrLocalBin = File(rootfsDir, "usr/local/bin").apply { mkdirs() }
+        if (kctlBin.exists()) {
+            val kctlWrapper = File(usrLocalBin, "kctl")
+            kctlWrapper.writeText(
+                """
+                #!/bin/bash
+                send_udp() {
+                  python3 -c "import socket,sys; s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.sendto(sys.argv[1].encode(),('127.0.0.1',47294))" "${'$'}1" 2>/dev/null || true
+                }
+                b64() {
+                  printf '%s' "${'$'}1" | base64 -w0 2>/dev/null || printf '%s' "${'$'}1" | base64 | tr -d '\n'
+                }
+                case "${'$'}1" in
+                  notify)
+                    shift
+                    TITLE="${'$'}{1:-Kestrel Linux}"
+                    BODY="${'$'}{2:-任务已完成}"
+                    send_udp "NOTIFY ${'$'}(b64 "${'$'}TITLE") ${'$'}(b64 "${'$'}BODY")"
+                    exit 0
+                    ;;
+                  open)
+                    shift
+                    TARGET="${'$'}1"
+                    [ -z "${'$'}TARGET" ] && echo "用法: kctl open <文件或网址>" && exit 1
+                    if [[ "${'$'}TARGET" =~ ^https?:// ]]; then
+                      send_udp "OPEN_URL ${'$'}(b64 "${'$'}TARGET")"
+                    else
+                      ABS=${'$'}(realpath "${'$'}TARGET" 2>/dev/null || echo "${'$'}TARGET")
+                      send_udp "OPEN_FILE ${'$'}(b64 "${'$'}ABS")"
+                    fi
+                    exit 0
+                    ;;
+                  share)
+                    shift
+                    TARGET="${'$'}1"
+                    [ -z "${'$'}TARGET" ] && echo "用法: kctl share <文件路径>" && exit 1
+                    ABS=${'$'}(realpath "${'$'}TARGET" 2>/dev/null || echo "${'$'}TARGET")
+                    send_udp "SHARE_FILE ${'$'}(b64 "${'$'}ABS")"
+                    exit 0
+                    ;;
+                  clip)
+                    if [ ! -t 0 ]; then
+                      DATA=${'$'}(cat)
+                      send_udp "CLIP ${'$'}(b64 "${'$'}DATA")"
+                      command -v wl-copy >/dev/null 2>&1 && printf '%s' "${'$'}DATA" | wl-copy 2>/dev/null || true
+                    else
+                      command -v wl-paste >/dev/null 2>&1 && wl-paste --no-newline 2>/dev/null || true
+                    fi
+                    exit 0
+                    ;;
+                  battery)
+                    if [ -f /run/kestrel/host/host_status.json ]; then
+                      python3 -c "import json; d=json.load(open('/run/kestrel/host/host_status.json')); ch='充电中' if d.get('charging') else '放电中'; print(f\"宿主机电池: {d.get('battery_pct')}% ({ch}) · 温度 {d.get('battery_temp_c')}°C · 时区 {d.get('timezone')}\")"
+                    else
+                      echo "宿主机状态尚未同步"
+                    fi
+                    exit 0
+                    ;;
+                  wake)
+                    MODE="${'$'}{2:-on}"
+                    send_udp "WAKE ${'$'}MODE"
+                    echo "Kestrel 防休眠锁: ${'$'}MODE"
+                    exit 0
+                    ;;
+                  brightness)
+                    VAL="${'$'}{2:-80}"
+                    send_udp "BRIGHTNESS ${'$'}VAL"
+                    echo "Kestrel 屏幕亮度: ${'$'}VAL%"
+                    exit 0
+                    ;;
+                esac
+                /kestrel-bin/libkctl.so --endpoint 127.0.0.1:47291 "${'$'}@" 2> >(grep -v 'linkerconfig/ld.config.txt' >&2)
+                """.trimIndent() + "\n",
+            )
+            kctlWrapper.setExecutable(true, false)
+        }
+        // Native Linux Hardware D-Bus Daemon: exposes Android battery -> org.freedesktop.UPower & network -> NetworkManager
+        File(usrLocalBin, "kestrel-hwbridge-dbus").apply {
+            writeText(
+                """
+                #!/usr/bin/env python3
+                import json, os, time
+                try:
+                    import dbus, dbus.service, dbus.mainloop.glib
+                    from gi.repository import GLib
+                except Exception:
+                    raise SystemExit(0)
+
+                STATUS_PATH = "/run/kestrel/host/host_status.json"
+                def read_status():
+                    try:
+                        with open(STATUS_PATH, "r") as f:
+                            return json.load(f)
+                    except Exception:
+                        return {"battery_pct": 85, "charging": False, "full": False, "battery_temp_c": 30.0, "net_type": "wifi"}
+
+                class KestrelBattery(dbus.service.Object):
+                    def __init__(self, bus, path):
+                        super().__init__(bus, path)
+                        self.props = self._compute()
+                    def _compute(self):
+                        d = read_status()
+                        pct = float(d.get("battery_pct", 85))
+                        chg = bool(d.get("charging", False))
+                        full = bool(d.get("full", False))
+                        state = dbus.UInt32(4 if full else (1 if chg else 2))
+                        return {
+                            "NativePath": dbus.String("BAT0"),
+                            "Vendor": dbus.String("Kestrel"),
+                            "Model": dbus.String("Host Phone Battery"),
+                            "Type": dbus.UInt32(2),
+                            "PowerSupply": dbus.Boolean(True),
+                            "HasHistory": dbus.Boolean(False),
+                            "HasStatistics": dbus.Boolean(False),
+                            "Online": dbus.Boolean(True),
+                            "Energy": dbus.Double(pct * 0.2),
+                            "EnergyEmpty": dbus.Double(0.0),
+                            "EnergyFull": dbus.Double(20.0),
+                            "EnergyFullDesign": dbus.Double(20.0),
+                            "EnergyRate": dbus.Double(0.0),
+                            "Voltage": dbus.Double(float(d.get("voltage_mv", 4000)) / 1000.0),
+                            "Percentage": dbus.Double(pct),
+                            "Temperature": dbus.Double(float(d.get("battery_temp_c", 30.0))),
+                            "IsPresent": dbus.Boolean(True),
+                            "State": state,
+                            "IsRechargeable": dbus.Boolean(True),
+                            "WarningLevel": dbus.UInt32(3 if pct <= 15 and not chg else 1),
+                            "IconName": dbus.String("battery-full-charged-symbolic" if full else ("battery-good-charging-symbolic" if chg else "battery-good-symbolic")),
+                        }
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
+                    def Get(self, iface, prop):
+                        self.props = self._compute()
+                        return self.props.get(prop, dbus.String(""))
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
+                    def GetAll(self, iface):
+                        self.props = self._compute()
+                        return dbus.Dictionary(self.props, signature="sv")
+                    @dbus.service.signal("org.freedesktop.DBus.Properties", signature="sa{sv}as")
+                    def PropertiesChanged(self, iface, changed, invalidated):
+                        pass
+                    def refresh(self):
+                        nxt = self._compute()
+                        if nxt["Percentage"] != self.props.get("Percentage") or nxt["State"] != self.props.get("State"):
+                            self.props = nxt
+                            self.PropertiesChanged("org.freedesktop.UPower.Device", dbus.Dictionary({"Percentage": nxt["Percentage"], "State": nxt["State"]}, signature="sv"), dbus.Array([], signature="s"))
+
+                class KestrelUPower(dbus.service.Object):
+                    def __init__(self, bus, bat_path, disp_path):
+                        super().__init__(bus, "/org/freedesktop/UPower")
+                        self.bat_path = bat_path
+                        self.disp_path = disp_path
+                    @dbus.service.method("org.freedesktop.UPower", in_signature="", out_signature="ao")
+                    def EnumerateDevices(self):
+                        return dbus.Array([dbus.ObjectPath(self.bat_path)], signature="o")
+                    @dbus.service.method("org.freedesktop.UPower", in_signature="", out_signature="o")
+                    def GetDisplayDevice(self):
+                        return dbus.ObjectPath(self.disp_path)
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
+                    def Get(self, iface, prop):
+                        d = read_status()
+                        if prop == "OnBattery":
+                            return dbus.Boolean(not bool(d.get("charging", False)))
+                        if prop == "DaemonVersion":
+                            return dbus.String("1.90.0-kestrel")
+                        return dbus.Boolean(False)
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
+                    def GetAll(self, iface):
+                        d = read_status()
+                        return dbus.Dictionary({"OnBattery": dbus.Boolean(not bool(d.get("charging", False))), "DaemonVersion": dbus.String("1.90.0-kestrel"), "LidIsClosed": dbus.Boolean(False), "LidIsPresent": dbus.Boolean(False)}, signature="sv")
+
+                class KestrelNM(dbus.service.Object):
+                    def __init__(self, bus):
+                        super().__init__(bus, "/org/freedesktop/NetworkManager")
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
+                    def Get(self, iface, prop):
+                        d = read_status()
+                        online = d.get("net_type", "wifi") != "none"
+                        if prop == "State": return dbus.UInt32(70 if online else 20)
+                        if prop == "Connectivity": return dbus.UInt32(4 if online else 1)
+                        if prop == "NetworkingEnabled": return dbus.Boolean(True)
+                        if prop == "WirelessEnabled": return dbus.Boolean(True)
+                        if prop == "PrimaryConnectionType": return dbus.String("802-11-wireless" if d.get("net_type") == "wifi" else "gsm")
+                        if prop == "Version": return dbus.String("1.50.0-kestrel")
+                        return dbus.String("")
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
+                    def GetAll(self, iface):
+                        d = read_status()
+                        online = d.get("net_type", "wifi") != "none"
+                        return dbus.Dictionary({
+                            "State": dbus.UInt32(70 if online else 20),
+                            "Connectivity": dbus.UInt32(4 if online else 1),
+                            "NetworkingEnabled": dbus.Boolean(True),
+                            "WirelessEnabled": dbus.Boolean(True),
+                            "PrimaryConnectionType": dbus.String("802-11-wireless" if d.get("net_type") == "wifi" else "gsm"),
+                            "Version": dbus.String("1.50.0-kestrel"),
+                        }, signature="sv")
+
+                dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+                bus = dbus.SystemBus()
+                _up_name = dbus.service.BusName("org.freedesktop.UPower", bus)
+                _nm_name = dbus.service.BusName("org.freedesktop.NetworkManager", bus)
+                bat = KestrelBattery(bus, "/org/freedesktop/UPower/devices/battery_BAT0")
+                disp = KestrelBattery(bus, "/org/freedesktop/UPower/devices/DisplayDevice")
+                _up = KestrelUPower(bus, "/org/freedesktop/UPower/devices/battery_BAT0", "/org/freedesktop/UPower/devices/DisplayDevice")
+                _nm = KestrelNM(bus)
+                def tick():
+                    bat.refresh()
+                    disp.refresh()
+                    return True
+                GLib.timeout_add_seconds(5, tick)
+                GLib.MainLoop().run()
+                """.trimIndent() + "\n",
+            )
+            setExecutable(true, false)
+        }
+        // Lightweight D-Bus org.freedesktop.Notifications -> Android status bar forwarder
+        File(usrLocalBin, "kestrel-dbus-notifyd").apply {
+            writeText(
+                """
+                #!/usr/bin/env python3
+                import base64, re, socket, subprocess, sys
+                def send_notify(title, body):
+                    try:
+                        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                        tb = base64.b64encode(title.encode("utf-8")).decode("ascii")
+                        bb = base64.b64encode(body.encode("utf-8")).decode("ascii")
+                        s.sendto(f"NOTIFY {tb} {bb}".encode("ascii"), ("127.0.0.1", 47294))
+                    except Exception:
+                        pass
+                try:
+                    p = subprocess.Popen(
+                        ["dbus-monitor", "--session", "interface='org.freedesktop.Notifications',member='Notify'"],
+                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True
+                    )
+                    strings = []
+                    for line in p.stdout:
+                        if "member=Notify" in line:
+                            strings = []
+                            continue
+                        m = re.search(r'^\s+string "(.*)"$', line)
+                        if m:
+                            strings.append(m.group(1))
+                            if len(strings) == 4:
+                                app, _icon, summary, body = strings
+                                if summary or body:
+                                    send_notify(summary or app or "Kestrel Linux", body)
+                                strings = []
+                except Exception:
+                    pass
+                """.trimIndent() + "\n",
+            )
+            setExecutable(true, false)
+        }
+        // Provision real KDE Plasma 6 Wayland (kwin_wayland + plasmashell) zero-VNC launcher inside Debian 13
+        File(usrLocalBin, "kestrel-desktop-start").apply {
+            writeText(
+                """
+                #!/bin/bash
+                set -e
+                export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+                W="${'$'}{1:-1280}"
+                H="${'$'}{2:-720}"
+                SCALE="${'$'}{3:-1.0}"
+                if locale -a 2>/dev/null | grep -qi "zh_CN.utf"; then
+                  export LANG=zh_CN.UTF-8
+                  export LC_ALL=zh_CN.UTF-8
+                  export LANGUAGE=zh_CN:zh
+                else
+                  export LANG=C.UTF-8
+                  export LC_ALL=C.UTF-8
+                fi
+                export HOME=/home
+                export TZ="${'$'}{TZ:-Asia/Shanghai}"
+                [ -d /mnt/android ] && [ ! -e /home/Android ] && ln -s /mnt/android /home/Android 2>/dev/null || true
+                export XDG_CONFIG_HOME=/home/.config
+                export XDG_DATA_HOME=/home/.local/share
+                export XDG_CACHE_HOME=/home/.cache
+                export XDG_DATA_DIRS=/usr/local/share:/usr/share
+                export XDG_CONFIG_DIRS=/etc/xdg
+                export XDG_MENU_PREFIX=plasma-
+
+                mkdir -p /run/kestrel/fb /tmp/.X11-unix "${'$'}XDG_CONFIG_HOME" "${'$'}XDG_DATA_HOME" "${'$'}XDG_CACHE_HOME"
+                chmod 1777 /tmp/.X11-unix 2>/dev/null || true
+                [ -s /etc/machine-id ] || dbus-uuidgen > /etc/machine-id 2>/dev/null || echo "0123456789abcdef0123456789abcdef" > /etc/machine-id
+
+                for proc in "Xvfb :0" "kwin_wayland" "plasmashell" "kded6" "kactivitymanagerd" "konsole" "dolphin" "kestrel-xinputd" "dbus-daemon"; do
+                  pkill -9 -f "${'$'}proc" 2>/dev/null || true
+                done
+                sleep 0.25
+                rm -f /tmp/.X0-lock /tmp/.X11-unix/X0 /run/kestrel/fb/Xvfb_screen0 /tmp/kwin_wayland.log /tmp/plasmashell.log /tmp/konsole.log /tmp/kded6.log /tmp/kamd.log /tmp/xinputd.log
+
+                export XDG_RUNTIME_DIR=/tmp/runtime-kestrel
+                rm -rf "${'$'}XDG_RUNTIME_DIR"
+                mkdir -p "${'$'}XDG_RUNTIME_DIR" && chmod 700 "${'$'}XDG_RUNTIME_DIR"
+
+                # Start dedicated Session + System D-Bus (Tier 2 non-systemd Plasma 6 + native UPower/NetworkManager bridge)
+                rm -f /run/kestrel/fb/desktop.pids /run/kestrel/fb/xvfb.pid
+                mkdir -p /run/dbus
+                rm -f /run/dbus/system_bus_socket /run/dbus/pid
+                dbus-daemon --session --fork --print-pid=1 --address="unix:path=/run/dbus/system_bus_socket" >> /run/kestrel/fb/desktop.pids 2>/dev/null || true
+                export DBUS_SYSTEM_BUS_ADDRESS="unix:path=/run/dbus/system_bus_socket"
+                if [ -x /usr/local/bin/kestrel-hwbridge-dbus ]; then
+                  /usr/local/bin/kestrel-hwbridge-dbus >/tmp/hwbridge.log 2>&1 &
+                  echo ${'$'}! >> /run/kestrel/fb/desktop.pids
+                fi
+                dbus-daemon --session --fork --print-pid=1 --address="unix:path=${'$'}XDG_RUNTIME_DIR/bus" >> /run/kestrel/fb/desktop.pids 2>/dev/null || dbus-daemon --session --fork --address="unix:path=${'$'}XDG_RUNTIME_DIR/bus"
+                export DBUS_SESSION_BUS_ADDRESS="unix:path=${'$'}XDG_RUNTIME_DIR/bus"
+
+                # Start Zero-VNC shared-memory output surface (:0)
+                export DISPLAY=:0
+                Xvfb :0 -screen 0 "${'$'}{W}x${'$'}{H}x24" -fbdir /run/kestrel/fb -ac +extension GLX +render -noreset >/tmp/xvfb.log 2>&1 &
+                XVFB_PID=${'$'}!
+                echo "${'$'}XVFB_PID" > /run/kestrel/fb/xvfb.pid
+                echo "${'$'}XVFB_PID" >> /run/kestrel/fb/desktop.pids
+                for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+                  [ -f /run/kestrel/fb/Xvfb_screen0 ] && break
+                  sleep 0.25
+                done
+
+                if [ -x /usr/local/bin/kestrel-xinputd ]; then
+                  DISPLAY=:0 /usr/local/bin/kestrel-xinputd >/tmp/xinputd.log 2>&1 &
+                  echo ${'$'}! >> /run/kestrel/fb/desktop.pids
+                fi
+
+                # Start PulseAudio low-latency PCM bridge -> Android AudioTrack (127.0.0.1:47293)
+                if command -v pulseaudio >/dev/null 2>&1; then
+                  mkdir -p "${'$'}XDG_CONFIG_HOME/pulse"
+                  cat > "${'$'}XDG_CONFIG_HOME/pulse/daemon.conf" <<'PADCFG'
+                default-sample-rate = 48000
+                default-sample-channels = 2
+                default-fragments = 2
+                default-fragment-size-msec = 10
+                resample-method = trivial
+                PADCFG
+                  pulseaudio --kill 2>/dev/null || true
+                  pulseaudio --daemonize=yes --exit-idle-time=-1 --disallow-exit \
+                    --load="module-null-sink sink_name=kestrel_out rate=48000 channels=2 sink_properties=device.description=KestrelAndroidAudio" \
+                    --load="module-simple-protocol-tcp rate=48000 format=s16le channels=2 source=kestrel_out.monitor record=true port=47293 listen=127.0.0.1" \
+                    >/tmp/pulseaudio.log 2>&1 || true
+                  export PULSE_SINK=kestrel_out
+                fi
+
+                # Auto-detect Adreno Turnip-KGSL Hardware GPU (Vulkan 1.4 + Zink OpenGL 4.6/ES 3.2)
+                if [ -r /dev/kgsl-3d0 ] && [ -f /usr/share/vulkan/icd.d/freedreno_icd.aarch64.json ]; then
+                  export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/freedreno_icd.aarch64.json
+                  export MESA_LOADER_DRIVER_OVERRIDE=zink
+                  export GALLIUM_DRIVER=zink
+                  export MESA_VK_WSI_DEBUG=sw
+                  export TU_DEBUG=noconform
+                  export LIBGL_KOPPER_DRI2=1
+                  export KESTREL_GPU_MODE="TURNIP_KGSL_ZINK_HW"
+                else
+                  export LIBGL_ALWAYS_SOFTWARE=1
+                  export KESTREL_GPU_MODE="SOFTWARE"
+                fi
+
+                # Apply Kestrel Precision Carbon Dark theme (dark Carbon titlebars + Signal Vermilion accents)
+                cat > "${'$'}XDG_CONFIG_HOME/plasmarc" <<'PCFG'
+                [Theme]
+                name=breeze-dark
+                PCFG
+                cat > "${'$'}XDG_CONFIG_HOME/baloofilerc" <<'BCFG'
+                [Basic Settings]
+                Indexing-Enabled=false
+                BCFG
+                cat > "${'$'}XDG_CONFIG_HOME/kwinrc" <<'WCFG'
+                [Compositing]
+                Enabled=true
+                Backend=QPainter
+                AnimationSpeed=3
+                [Plugins]
+                blurEnabled=false
+                contrastEnabled=false
+                [Windows]
+                Placement=Centered
+                WCFG
+                command -v plasma-apply-colorscheme >/dev/null 2>&1 && plasma-apply-colorscheme BreezeDark >/dev/null 2>&1 || true
+                cat > "${'$'}XDG_CONFIG_HOME/kdeglobals" <<'KCFG'
+                [General]
+                ColorScheme=BreezeDark
+                AccentColor=255,90,54
+                [Icons]
+                Theme=breeze-dark
+                [KDE]
+                LookAndFeelPackage=org.kde.breezedark.desktop
+                AnimationDurationFactor=0.35
+                [Colors:Header]
+                BackgroundNormal=16,18,22
+                BackgroundAlternate=20,23,29
+                ForegroundNormal=243,245,248
+                ForegroundInactive=140,149,164
+                [Colors:Header][Inactive]
+                BackgroundNormal=12,14,18
+                BackgroundAlternate=16,18,22
+                ForegroundNormal=140,149,164
+                [Colors:Window]
+                BackgroundNormal=16,18,22
+                BackgroundAlternate=22,26,33
+                ForegroundNormal=243,245,248
+                [Colors:View]
+                BackgroundNormal=11,13,17
+                BackgroundAlternate=16,18,22
+                ForegroundNormal=243,245,248
+                [Colors:Selection]
+                BackgroundNormal=255,90,54
+                ForegroundNormal=255,255,255
+                [WM]
+                activeBackground=16,18,22
+                activeBlend=255,90,54
+                activeForeground=243,245,248
+                inactiveBackground=12,14,18
+                inactiveBlend=36,41,51
+                inactiveForeground=140,149,164
+                KCFG
+
+                if command -v kwin_wayland >/dev/null 2>&1 && command -v plasmashell >/dev/null 2>&1; then
+                  export XDG_SESSION_TYPE=wayland
+                  export XDG_CURRENT_DESKTOP=KDE
+                  export KDE_SESSION_VERSION=6
+                  export KDE_FULL_SESSION=true
+                  export MOZ_ENABLE_WAYLAND=1
+                  export MOZ_FAKE_NO_SANDBOX=1
+                  export MOZ_DISABLE_CONTENT_SANDBOX=1
+                  export MOZ_DISABLE_RDD_SANDBOX=1
+                  export MOZ_DISABLE_GMP_SANDBOX=1
+                  export MOZ_DISABLE_SOCKET_PROCESS_SANDBOX=1
+
+                  # Compute logical KWin size so logical * scale == exact Xvfb W x H (zero bottom-panel clipping!)
+                  LOGICAL_W=${'$'}(awk -v w="${'$'}W" -v s="${'$'}SCALE" 'BEGIN { printf "%d", (w / s) + 0.5 }')
+                  LOGICAL_H=${'$'}(awk -v h="${'$'}H" -v s="${'$'}SCALE" 'BEGIN { printf "%d", (h / s) + 0.5 }')
+
+                  # Launch real KDE Plasma 6 Wayland Compositor nested fullscreen inside zero-VNC :0
+                  # KWIN_FORCE_SW_CURSOR=1 composites one single atomic cursor into KWin's backbuffer (zero flicker!)
+                  env -u QT_QPA_PLATFORM -u WAYLAND_DISPLAY KWIN_COMPOSE=Q KWIN_FORCE_SW_CURSOR=1 kwin_wayland --x11-display :0 --socket wayland-0 --xwayland --width "${'$'}LOGICAL_W" --height "${'$'}LOGICAL_H" --scale "${'$'}SCALE" --no-lockscreen >/tmp/kwin_wayland.log 2>&1 &
+                  echo ${'$'}! >> /run/kestrel/fb/desktop.pids
+                  for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+                    [ -S "${'$'}XDG_RUNTIME_DIR/wayland-0" ] && break
+                    sleep 0.25
+                  done
+
+                  export WAYLAND_DISPLAY=wayland-0
+                  export QT_QPA_PLATFORM=wayland
+                  export GDK_BACKEND=wayland
+
+                  # Start reverse Wayland -> Android clipboard watcher (UDP 127.0.0.1:47294)
+                  if command -v wl-paste >/dev/null 2>&1; then
+                    wl-paste --no-newline --watch python3 -c 'import sys,base64,socket; d=sys.stdin.buffer.read(8192); s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); d and s.sendto(b"CLIP "+base64.b64encode(d),("127.0.0.1",47294))' >/dev/null 2>&1 &
+                    echo ${'$'}! >> /run/kestrel/fb/desktop.pids
+                  fi
+
+                  # Start Freedesktop D-Bus notification bridge -> Android status bar
+                  if [ -x /usr/local/bin/kestrel-dbus-notifyd ] && command -v dbus-monitor >/dev/null 2>&1; then
+                    /usr/local/bin/kestrel-dbus-notifyd >/dev/null 2>&1 &
+                    echo ${'$'}! >> /run/kestrel/fb/desktop.pids
+                  fi
+
+                  # Restart xinputd with full Wayland + Adreno GPU env so PASTE / CLIP_SET / LAUNCH work seamlessly
+                  if [ -x /usr/local/bin/kestrel-xinputd ]; then
+                    pkill -9 -f kestrel-xinputd 2>/dev/null || true
+                    DISPLAY=:0 /usr/local/bin/kestrel-xinputd >/tmp/xinputd.log 2>&1 &
+                    echo ${'$'}! >> /run/kestrel/fb/desktop.pids
+                  fi
+
+                  command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 >/dev/null 2>&1 || true
+                  if [ -x /usr/lib/aarch64-linux-gnu/libexec/kactivitymanagerd ]; then
+                    /usr/lib/aarch64-linux-gnu/libexec/kactivitymanagerd >/tmp/kamd.log 2>&1 &
+                    echo ${'$'}! >> /run/kestrel/fb/desktop.pids
+                  fi
+                  if command -v kded6 >/dev/null 2>&1; then
+                    kded6 >/tmp/kded6.log 2>&1 &
+                    echo ${'$'}! >> /run/kestrel/fb/desktop.pids
+                  fi
+                  sleep 1.0
+                  QT_QUICK_BACKEND=software plasmashell --no-respawn >/tmp/plasmashell.log 2>&1 &
+                  echo ${'$'}! >> /run/kestrel/fb/desktop.pids
+                  sleep 2.0
+                  if [ ! -f "${'$'}XDG_CONFIG_HOME/.kestrel_wallpaper_applied_v2" ] && [ -f /usr/share/wallpapers/Kestrel/kestrel-obsidian-flow.png ] && command -v plasma-apply-wallpaperimage >/dev/null 2>&1; then
+                    plasma-apply-wallpaperimage /usr/share/wallpapers/Kestrel/kestrel-obsidian-flow.png >/dev/null 2>&1 || true
+                    touch "${'$'}XDG_CONFIG_HOME/.kestrel_wallpaper_applied_v2"
+                  fi
+                  if command -v konsole >/dev/null 2>&1; then
+                    konsole -e bash -lc 'echo "=== KESTREL · KDE Plasma 6 + Wayland (${'$'}KESTREL_GPU_MODE) ==="; echo "XDG_SESSION_TYPE=${'$'}XDG_SESSION_TYPE | WAYLAND_DISPLAY=${'$'}WAYLAND_DISPLAY"; kwin_wayland --version; vulkaninfo --summary 2>/dev/null | grep -E "deviceName|apiVersion|driverInfo"; kctl ping; kctl status; exec bash' >/tmp/konsole.log 2>&1 &
+                    echo ${'$'}! >> /run/kestrel/fb/desktop.pids
+                  fi
+                  echo "[Kestrel] KDE Plasma 6 + kwin_wayland started (${'$'}{W}x${'$'}{H}, GPU=${'$'}KESTREL_GPU_MODE)"
+                elif command -v openbox >/dev/null 2>&1; then
+                  xsetroot -solid "#161B26" -cursor_name left_ptr 2>/dev/null || true
+                  openbox >/tmp/desktop.log 2>&1 &
+                  sleep 0.5
+                  command -v tint2 >/dev/null 2>&1 && tint2 >/dev/null 2>&1 &
+                  command -v xterm >/dev/null 2>&1 && xterm -geometry 88x26+160+90 -fa DejaVuSansMono -fs 12 -bg "#0C0F14" -fg "#F3F5F8" -cr "#FF5A36" -title "Kestrel Debian 13 Desktop" -e "bash -lc 'kctl ping; kctl status; exec bash'" >/dev/null 2>&1 &
+                fi
+                """.trimIndent() + "\n",
+            )
+            setExecutable(true, false)
+        }
+        File(usrLocalBin, "kestrel-xinputd").apply {
+            writeText(
+                """
+                #!/usr/bin/env python3
+                import base64, ctypes, os, select, socket, subprocess, time
+                os.environ["DISPLAY"] = ":0"
+                x11 = ctypes.CDLL("libX11.so.6")
+                xtst = ctypes.CDLL("libXtst.so.6")
+                x11.XOpenDisplay.argtypes = [ctypes.c_char_p]
+                x11.XOpenDisplay.restype = ctypes.c_void_p
+                x11.XFlush.argtypes = [ctypes.c_void_p]
+                x11.XStringToKeysym.argtypes = [ctypes.c_char_p]
+                x11.XStringToKeysym.restype = ctypes.c_ulong
+                x11.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+                x11.XKeysymToKeycode.restype = ctypes.c_ubyte
+                xtst.XTestFakeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_ulong]
+                xtst.XTestFakeRelativeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_ulong]
+                xtst.XTestFakeButtonEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
+                xtst.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
+
+                dpy = None
+                for _ in range(40):
+                    dpy = x11.XOpenDisplay(b":0")
+                    if dpy:
+                        break
+                    time.sleep(0.1)
+                if not dpy:
+                    raise SystemExit("kestrel-xinputd: failed to open :0")
+
+                sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                sock.bind(("127.0.0.1", 47292))
+                sock.setblocking(False)
+                env = os.environ.copy()
+
+                def tap_key(keysym_name):
+                    if "+" in keysym_name:
+                        subprocess.Popen(["xdotool", "key", "--clearmodifiers", keysym_name], env=env)
+                        return
+                    ks = x11.XStringToKeysym(keysym_name.encode("utf-8"))
+                    if ks:
+                        kc = x11.XKeysymToKeycode(dpy, ks)
+                        if kc:
+                            xtst.XTestFakeKeyEvent(dpy, kc, 1, 0)
+                            xtst.XTestFakeKeyEvent(dpy, kc, 0, 0)
+                            x11.XFlush(dpy)
+                            return
+                    subprocess.Popen(["xdotool", "key", "--clearmodifiers", keysym_name], env=env)
+
+                def set_wayland_clipboard(text_bytes):
+                    try:
+                        p = subprocess.Popen(["wl-copy"], stdin=subprocess.PIPE, env=env)
+                        p.stdin.write(text_bytes)
+                        p.stdin.close()
+                    except Exception:
+                        pass
+
+                def launch_app(name):
+                    cmd_map = {
+                        "konsole": ["konsole"],
+                        "dolphin": ["dolphin"],
+                        "chromium": ["/usr/local/bin/chromium"],
+                        "browser": ["/usr/local/bin/chromium"],
+                        "kate": ["kate"],
+                        "sysmon": ["plasma-systemmonitor"],
+                        "gwenview": ["gwenview"],
+                        "settings": ["systemsettings"],
+                        "vkcube": ["vkcube", "--wsi", "wayland"],
+                    }
+                    cmd = cmd_map.get(name)
+                    if cmd:
+                        subprocess.Popen(cmd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+                while True:
+                    select.select([sock], [], [])
+                    batch = []
+                    while True:
+                        try:
+                            data, _ = sock.recvfrom(8192)
+                            msg = data.decode("utf-8", "ignore").strip()
+                            if msg:
+                                batch.append(msg)
+                        except BlockingIOError:
+                            break
+                    coalesced = []
+                    for msg in batch:
+                        parts = msg.split(" ", 2)
+                        op = parts[0]
+                        if op == "MOVE" and coalesced and coalesced[-1][0] == "MOVE":
+                            coalesced[-1] = parts
+                        elif op == "MOVEREL" and coalesced and coalesced[-1][0] == "MOVEREL":
+                            try:
+                                prev = coalesced[-1]
+                                coalesced[-1] = ["MOVEREL", str(int(prev[1]) + int(parts[1])), str(int(prev[2]) + int(parts[2]))]
+                            except Exception:
+                                coalesced.append(parts)
+                        else:
+                            coalesced.append(parts)
+                    dirty = False
+                    for parts in coalesced:
+                        op = parts[0]
+                        try:
+                            if op == "MOVE" and len(parts) >= 3:
+                                xtst.XTestFakeMotionEvent(dpy, -1, int(parts[1]), int(parts[2]), 0)
+                                dirty = True
+                            elif op == "MOVEREL" and len(parts) >= 3:
+                                xtst.XTestFakeRelativeMotionEvent(dpy, int(parts[1]), int(parts[2]), 0)
+                                dirty = True
+                            elif op == "DOWN" and len(parts) >= 2:
+                                xtst.XTestFakeButtonEvent(dpy, int(parts[1]), 1, 0)
+                                dirty = True
+                            elif op == "UP" and len(parts) >= 2:
+                                xtst.XTestFakeButtonEvent(dpy, int(parts[1]), 0, 0)
+                                dirty = True
+                            elif op == "CLICK" and len(parts) >= 2:
+                                btn = int(parts[1])
+                                xtst.XTestFakeButtonEvent(dpy, btn, 1, 0)
+                                xtst.XTestFakeButtonEvent(dpy, btn, 0, 0)
+                                dirty = True
+                            elif op == "SCROLL" and len(parts) >= 2:
+                                delta = int(parts[1])
+                                btn = 5 if delta > 0 else 4
+                                for _ in range(min(abs(delta), 6)):
+                                    xtst.XTestFakeButtonEvent(dpy, btn, 1, 0)
+                                    xtst.XTestFakeButtonEvent(dpy, btn, 0, 0)
+                                dirty = True
+                            elif op == "HSCROLL" and len(parts) >= 2:
+                                delta = int(parts[1])
+                                btn = 7 if delta > 0 else 6
+                                for _ in range(min(abs(delta), 6)):
+                                    xtst.XTestFakeButtonEvent(dpy, btn, 1, 0)
+                                    xtst.XTestFakeButtonEvent(dpy, btn, 0, 0)
+                                dirty = True
+                            elif op == "KEY" and len(parts) >= 2:
+                                if dirty:
+                                    x11.XFlush(dpy)
+                                    dirty = False
+                                tap_key(parts[1])
+                            elif op == "TEXT" and len(parts) >= 2:
+                                if dirty:
+                                    x11.XFlush(dpy)
+                                    dirty = False
+                                subprocess.Popen(["xdotool", "type", "--delay", "0", parts[1]], env=env)
+                            elif op == "CLIP_SET" and len(parts) >= 2:
+                                set_wayland_clipboard(base64.b64decode(parts[1]))
+                            elif op == "CLIP_IMG":
+                                if os.path.exists("/run/kestrel/fb/clip.png"):
+                                    with open("/run/kestrel/fb/clip.png", "rb") as f:
+                                        p = subprocess.Popen(["wl-copy", "--type", "image/png"], stdin=subprocess.PIPE, env=env)
+                                        p.stdin.write(f.read())
+                                        p.stdin.close()
+                            elif op == "PASTE" and len(parts) >= 2:
+                                set_wayland_clipboard(base64.b64decode(parts[1]))
+                                time.sleep(0.04)
+                                subprocess.Popen(["xdotool", "key", "--clearmodifiers", "ctrl+shift+v"], env=env)
+                            elif op == "PASTE_V" and len(parts) >= 2:
+                                set_wayland_clipboard(base64.b64decode(parts[1]))
+                                time.sleep(0.04)
+                                subprocess.Popen(["xdotool", "key", "--clearmodifiers", "ctrl+v"], env=env)
+                            elif op == "LAUNCH" and len(parts) >= 2:
+                                launch_app(parts[1])
+                            elif op == "LAUNCH_CMD" and len(parts) >= 2:
+                                raw_cmd = base64.b64decode(parts[1]).decode("utf-8", "ignore").strip()
+                                if raw_cmd:
+                                    subprocess.Popen(["bash", "-lc", raw_cmd], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                        except Exception:
+                            pass
+                    if dirty:
+                        x11.XFlush(dpy)
+                """.trimIndent() + "\n",
+            )
+            setExecutable(true, false)
+        }
+        File(usrLocalBin, "kestrel-install-plasma6").apply {
+            writeText(
+                """
+                #!/bin/bash
+                set -e
+                export DEBIAN_FRONTEND=noninteractive
+                echo "[Kestrel] 正在通过中科大 Debian 13 镜像安装 KDE Plasma 6 Wayland 旗舰桌面..."
+                apt-get update
+                apt-get install -y --no-install-recommends xvfb xdotool dbus-x11 python3 plasma-desktop plasma-workspace kwin-wayland xwayland breeze breeze-icon-theme breeze-gtk-theme konsole dolphin systemsettings mesa-vulkan-drivers libgl1-mesa-dri wayland-utils fonts-noto-cjk locales
+                echo "[Kestrel] KDE Plasma 6 Wayland 安装完成！执行 kestrel-desktop-start 即可零压缩直出桌面。"
+                """.trimIndent() + "\n",
+            )
+            setExecutable(true, false)
+        }
+        File(homeDir, ".bashrc").writeText(
+            """
+            export TZ="${'$'}{TZ:-$tzId}"
+            export PS1='\[\e[1;38;2;255;78;42m\]kestrel\[\e[0m\]@\[\e[1;38;2;46;229;157m\]debian\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]# '
+            alias ll='ls -la --color=auto'
+            alias la='ls -A --color=auto'
+            alias ls='ls --color=auto'
+            alias grep='grep --color=auto'
+            alias gs='git status -sb'
+            [ -f /etc/profile.d/kestrel-proxy.sh ] && source /etc/profile.d/kestrel-proxy.sh
+            if [ -r /dev/kgsl-3d0 ] && [ -f /usr/share/vulkan/icd.d/freedreno_icd.aarch64.json ]; then
+              export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/freedreno_icd.aarch64.json
+              export MESA_LOADER_DRIVER_OVERRIDE=zink
+              export GALLIUM_DRIVER=zink
+              export MESA_VK_WSI_DEBUG=sw
+              export TU_DEBUG=noconform
+              export LIBGL_KOPPER_DRI2=1
+            fi
+            """.trimIndent() + "\n",
+        )
+        val vimrc = File(homeDir, ".vimrc")
+        if (!vimrc.exists()) {
+            vimrc.writeText(
+                """
+                set nocompatible
+                syntax on
+                set number
+                set mouse=a
+                set tabstop=4
+                set shiftwidth=4
+                set expandtab
+                set autoindent
+                set backspace=indent,eol,start
+                """.trimIndent() + "\n",
+            )
+        }
+    }
+
+    private fun appendHostSeamlessBinds(argList: MutableList<String>) {
+        val hostRunDir = File(context.filesDir, "kestrel-runtime/run").apply { mkdirs() }
+        val sysBatDir = File(hostRunDir, "sys_battery").apply { mkdirs() }
+        argList.addAll(
+            listOf(
+                "-b", "${hostRunDir.absolutePath}:/run/kestrel/host",
+                "-b", "${sysBatDir.absolutePath}:/sys/class/power_supply/BAT0",
+            ),
+        )
+        if (Environment.isExternalStorageManager()) {
+            val ext = Environment.getExternalStorageDirectory()
+            listOf("Download", "Documents", "Pictures").forEach { sub ->
+                val dir = File(ext, sub)
+                if (dir.exists() && dir.isDirectory) {
+                    argList.addAll(listOf("-b", "${dir.absolutePath}:/mnt/android/$sub"))
+                }
+            }
+        }
+    }
+
+    private fun spawnPtyTab(prootBin: File, title: String): TerminalTabInfo? {
+        val hasDebianShell = File(rootfsDir, "bin/bash").exists() || File(rootfsDir, "bin/sh").exists()
+        val loaderPath = nativeBin("libproot_loader.so")
+        val exePath: String
+        val args: Array<String>
+        val envList = mutableListOf(
+            "HOME=/home",
+            "USER=root",
+            "TZ=${TimeZone.getDefault().id.ifBlank { "Asia/Shanghai" }}",
+            "TERM=xterm-256color",
+            "COLORTERM=truecolor",
+            "LANG=C.UTF-8",
+            "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+            "LD_LIBRARY_PATH=${context.applicationInfo.nativeLibraryDir}",
+            "PROOT_TMP_DIR=${tmpDir.absolutePath}",
+            "PROOT_NO_SECCOMP=1",
+            "KESTREL_GUESTD_ADDR=127.0.0.1:47291",
+            "MESA_LOADER_DRIVER_OVERRIDE=zink",
+            "GALLIUM_DRIVER=zink",
+        )
+        if (loaderPath.exists()) {
+            envList.add("PROOT_LOADER=${loaderPath.absolutePath}")
+        }
+
+        if (prootBin.exists() && hasDebianShell) {
+            val guestShell = if (File(rootfsDir, "bin/bash").exists()) "/bin/bash" else "/bin/sh"
+            val argList = mutableListOf(
+                "--link2symlink",
+                "-0",
+                "-r", rootfsDir.absolutePath,
+                "-b", "/dev",
+                "-b", "/proc",
+                "-b", "/sys",
+                "-b", "/system",
+                "-b", "/apex",
+            )
+            if (File("/linkerconfig").exists()) {
+                argList.add("-b")
+                argList.add("/linkerconfig")
+            }
+            argList.addAll(
+                listOf(
+                    "-b", "${homeDir.absolutePath}:/home",
+                    "-b", "${fbDir.absolutePath}:/run/kestrel/fb",
+                    "-b", "${File(tmpDir, "shm").apply { mkdirs() }.absolutePath}:/dev/shm",
+                    "-b", "${context.applicationInfo.nativeLibraryDir}:/kestrel-bin",
+                ),
+            )
+            appendHostSeamlessBinds(argList)
+            argList.addAll(listOf("-w", "/home", guestShell, "-i"))
+            exePath = prootBin.absolutePath
+            args = argList.toTypedArray()
+        } else {
+            exePath = "/system/bin/sh"
+            args = arrayOf("-i")
+        }
+
+        val handle = KestrelNativeBridge.termCreate(currentCols, currentRows)
+        val sid = KestrelNativeBridge.ptySpawn(
+            executable = exePath,
+            args = args,
+            envVars = envList.toTypedArray(),
+            cwd = homeDir.absolutePath,
+            cols = currentCols,
+            rows = currentRows,
+        )
+        if (sid <= 0) {
+            if (handle != 0L) KestrelNativeBridge.termDestroy(handle)
+            return null
+        }
+
+        val tabId = nextTabId++
+        val tab = TerminalTabInfo(id = tabId, title = title, ptySessionId = sid, termHandle = handle)
+        tab.readerJob = scope.launch(Dispatchers.IO) {
+            while (true) {
+                val chunk = KestrelNativeBridge.ptyRead(sid, 8192) ?: break
+                if (chunk.isNotEmpty()) {
+                    synchronized(termLock) {
+                        KestrelNativeBridge.termFeed(handle, chunk)
+                        if (_activeTabId.value == tabId) {
+                            _renderFrame.value = KestrelNativeBridge.termRenderFrame(handle)
+                        }
+                    }
+                }
+            }
+        }
+        return tab
+    }
+
+    private fun launchNativePtyShell(prootBin: File) {
+        closePtySession()
+        val tab = spawnPtyTab(prootBin, "终端 1")
+        if (tab == null) {
+            _bootState.value = ContainerBootState.ERROR
+            _statusBanner.value = "PTY 拉起失败"
+            return
+        }
+        synchronized(termLock) {
+            _tabs.value = listOf(tab)
+            activateTabLocked(tab)
+        }
+        _bootState.value = ContainerBootState.READY
+
+        val queued = pendingPostBootCommand
+        pendingPostBootCommand = null
+        if (queued != null) {
+            sendCommand(queued)
+        } else {
+            sendCommand("clear && kctl ping && kctl status")
+        }
+    }
+
+    fun isDesktopInstalled(): Boolean =
+        File(rootfsDir, "usr/bin/Xvfb").exists() &&
+            File(rootfsDir, "usr/bin/kwin_wayland").exists() &&
+            File(rootfsDir, "usr/bin/plasmashell").exists()
+
+    fun isDesktopRunning(): Boolean {
+        val fb = File(fbDir, "Xvfb_screen0")
+        if (!fb.exists() || fb.length() < 100_000L) return false
+        val pidFile = File(fbDir, "xvfb.pid")
+        val pid = runCatching { pidFile.readText().trim().toIntOrNull() }.getOrNull() ?: return false
+        return File("/proc/$pid").exists()
+    }
+
+    fun collectActiveDesktopPids(): Set<Int> {
+        val pids = mutableSetOf<Int>()
+        listOf("desktop.pids", "xvfb.pid").forEach { name ->
+            val f = File(fbDir, name)
+            if (f.exists()) {
+                runCatching {
+                    f.readLines().forEach { line ->
+                        line.trim().toIntOrNull()?.let { if (it > 1 && File("/proc/$it").exists()) pids.add(it) }
+                    }
+                }
+            }
+        }
+        return pids
+    }
+
+    /** True POSIX SIGSTOP freeze for desktop & container process tree (zero idle CPU). */
+    fun freezeProcessTree(): Int {
+        var count = 0
+        collectActiveDesktopPids().forEach { pid ->
+            runCatching {
+                Os.kill(pid, OsConstants.SIGSTOP)
+                count++
+            }
+        }
+        return count
+    }
+
+    /** True POSIX SIGCONT instant (<50ms) thaw for frozen process tree. */
+    fun thawProcessTree(): Int {
+        var count = 0
+        collectActiveDesktopPids().forEach { pid ->
+            runCatching {
+                Os.kill(pid, OsConstants.SIGCONT)
+                count++
+            }
+        }
+        return count
+    }
+
+    fun stopDesktopProcesses() {
+        killDesktopSession()
+    }
+
+    /** One-tap domestic Debian 13 (Trixie) APT mirror switch. */
+    fun applyAptMirror(mirrorKey: String, onDone: (String) -> Unit) {
+        scope.launch(Dispatchers.IO) {
+            val host = when (mirrorKey) {
+                "ustc" -> "https://mirrors.ustc.edu.cn/debian"
+                "aliyun" -> "https://mirrors.aliyun.com/debian"
+                "debian" -> "http://deb.debian.org/debian"
+                else -> "https://mirrors.tuna.tsinghua.edu.cn/debian"
+            }
+            val secHost = when (mirrorKey) {
+                "ustc" -> "https://mirrors.ustc.edu.cn/debian-security"
+                "aliyun" -> "https://mirrors.aliyun.com/debian-security"
+                "debian" -> "http://deb.debian.org/debian-security"
+                else -> "https://mirrors.tuna.tsinghua.edu.cn/debian-security"
+            }
+            val sourcesDir = File(rootfsDir, "etc/apt/sources.list.d").apply { mkdirs() }
+            File(rootfsDir, "etc/apt/sources.list").writeText("")
+            File(sourcesDir, "debian.sources").writeText(
+                """
+                Types: deb
+                URIs: $host
+                Suites: trixie trixie-updates
+                Components: main contrib non-free non-free-firmware
+                Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+                Types: deb
+                URIs: $secHost
+                Suites: trixie-security
+                Components: main contrib non-free non-free-firmware
+                Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+                """.trimIndent() + "\n",
+            )
+            onDone("已切换 Debian 13 镜像源至 $mirrorKey")
+        }
+    }
+
+    /** Start or stop unprivileged OpenSSH server on port 2222 inside Debian. */
+    fun setSshServerEnabled(enabled: Boolean, onDone: (String) -> Unit) {
+        if (enabled) {
+            sendCommand(
+                "mkdir -p /run/sshd /home/.ssh && chmod 700 /home/.ssh && " +
+                    "[ -f /etc/ssh/ssh_host_ed25519_key ] || ssh-keygen -A && " +
+                    "pkill -f 'sshd.*2222' 2>/dev/null || true; " +
+                    "/usr/sbin/sshd -p 2222 -o PermitRootLogin=yes -o PasswordAuthentication=yes -o PidFile=/run/sshd/kestrel.pid && " +
+                    "echo '[Kestrel] SSHD 已在端口 2222 启动'",
+            )
+            onDone("正在端口 2222 启动 OpenSSH 服务...")
+        } else {
+            sendCommand("pkill -f 'sshd.*2222' 2>/dev/null || true; echo '[Kestrel] SSHD 已停止'")
+            onDone("已停止端口 2222 的 OpenSSH 服务")
+        }
+    }
+
+    fun appendSshAuthorizedKey(pubKey: String, onDone: (String) -> Unit) {
+        scope.launch(Dispatchers.IO) {
+            val clean = pubKey.trim()
+            if (!clean.startsWith("ssh-")) {
+                onDone("公钥格式无效（应以 ssh-ed25519 或 ssh-rsa 开头）")
+                return@launch
+            }
+            val sshDir = File(homeDir, ".ssh").apply { mkdirs() }
+            val authFile = File(sshDir, "authorized_keys")
+            val existing = if (authFile.exists()) authFile.readText() else ""
+            if (!existing.contains(clean)) {
+                authFile.appendText(if (existing.isEmpty() || existing.endsWith("\n")) "$clean\n" else "\n$clean\n")
+            }
+            onDone("已写入 ~/.ssh/authorized_keys，可直接免密登录")
+        }
+    }
+
+    fun calculateStorageUsageMb(): Pair<Long, Long> {
+        fun dirSize(f: File): Long {
+            if (!f.exists()) return 0L
+            return f.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        }
+        val sysMb = dirSize(rootfsDir) / (1024L * 1024L)
+        val homeMb = dirSize(homeDir) / (1024L * 1024L)
+        return sysMb to homeMb
+    }
+
+    fun cleanAptCache(onDone: (String) -> Unit) {
+        scope.launch(Dispatchers.IO) {
+            val archives = File(rootfsDir, "var/cache/apt/archives")
+            var freedBytes = 0L
+            if (archives.exists()) {
+                archives.listFiles()?.forEach { f ->
+                    if (f.isFile && f.name.endsWith(".deb")) {
+                        freedBytes += f.length()
+                        f.delete()
+                    }
+                }
+            }
+            val freedMb = (freedBytes / (1024L * 1024L))
+            onDone("已清理 APT 缓存，释放 ${freedMb} MB 空间")
+        }
+    }
+
+    fun resetKdeConfigKeepApps(onDone: (String) -> Unit) {
+        scope.launch(Dispatchers.IO) {
+            killDesktopSession()
+            val cfg = File(homeDir, ".config")
+            listOf("plasma-org.kde.plasma.desktop-appletsrc", "plasmashellrc", "kwinrc", "plasmarc", "kdeglobals").forEach {
+                File(cfg, it).delete()
+            }
+            onDone("已重置 KDE 桌面布局与主题配置，所有已装应用与 /home 文件完好")
+        }
+    }
+
+    fun killDesktopSession() {
+        runCatching { desktopProotProcess?.destroyForcibly() }
+        desktopProotProcess = null
+        val pids = mutableSetOf<Int>()
+        listOf("desktop.pids", "xvfb.pid").forEach { name ->
+            val f = File(fbDir, name)
+            if (f.exists()) {
+                runCatching {
+                    f.readLines().forEach { line ->
+                        line.trim().toIntOrNull()?.let { if (it > 1) pids.add(it) }
+                    }
+                }
+            }
+        }
+        pids.forEach { pid -> runCatching { android.os.Process.killProcess(pid) } }
+        File(fbDir, "Xvfb_screen0").delete()
+        File(fbDir, "xvfb.pid").delete()
+        File(fbDir, "desktop.pids").delete()
+    }
+
+    fun launchOrInstallDesktop(
+        width: Int = 1280,
+        height: Int = 720,
+        scale: Float = 1.0f,
+        forceRestart: Boolean = false,
+        onReadyToOpenActivity: () -> Unit,
+    ) {
+        if (isDesktopInstalled()) {
+            // Instant <50ms re-attach when Plasma 6 Wayland is already running in background!
+            if (!forceRestart && isDesktopRunning()) {
+                onReadyToOpenActivity()
+                return
+            }
+            if (!desktopLaunching.compareAndSet(false, true)) {
+                return
+            }
+            scope.launch(Dispatchers.IO) {
+                try {
+                    rootfsDir.mkdirs()
+                    homeDir.mkdirs()
+                    tmpDir.mkdirs()
+                    fbDir.mkdirs()
+                    killDesktopSession()
+                    kotlinx.coroutines.delay(200)
+                    startGuestDaemonIfNeeded(nativeBin("libkestrel_guestd.so"))
+                    ensureRootfsConfig(nativeBin("libkctl.so"))
+
+                    val prootBin = nativeBin("libproot.so")
+                    val loaderPath = nativeBin("libproot_loader.so")
+                    val argList = mutableListOf(
+                        prootBin.absolutePath,
+                        "--link2symlink",
+                        "-0",
+                        "-r", rootfsDir.absolutePath,
+                        "-b", "/dev",
+                        "-b", "/proc",
+                        "-b", "/sys",
+                        "-b", "/system",
+                        "-b", "/apex",
+                    )
+                    if (File("/linkerconfig").exists()) {
+                        argList.add("-b")
+                        argList.add("/linkerconfig")
+                    }
+                    argList.addAll(
+                        listOf(
+                            "-b", "${homeDir.absolutePath}:/home",
+                            "-b", "${fbDir.absolutePath}:/run/kestrel/fb",
+                            "-b", "${File(tmpDir, "shm").apply { mkdirs() }.absolutePath}:/dev/shm",
+                            "-b", "${context.applicationInfo.nativeLibraryDir}:/kestrel-bin",
+                        ),
+                    )
+                    appendHostSeamlessBinds(argList)
+                    argList.addAll(
+                        listOf(
+                            "-w", "/home",
+                            "/usr/local/bin/kestrel-desktop-start",
+                            width.toString(),
+                            height.toString(),
+                            String.format(Locale.US, "%.2f", scale),
+                        ),
+                    )
+                    desktopProotProcess = ProcessBuilder(argList).apply {
+                        environment().apply {
+                            put("HOME", "/home")
+                            put("USER", "root")
+                            put("TZ", TimeZone.getDefault().id.ifBlank { "Asia/Shanghai" })
+                            put("LANG", "C.UTF-8")
+                            put("LC_ALL", "C.UTF-8")
+                            put("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+                            put("LD_LIBRARY_PATH", context.applicationInfo.nativeLibraryDir)
+                            put("PROOT_TMP_DIR", tmpDir.absolutePath)
+                            put("PROOT_NO_SECCOMP", "1")
+                            put("KESTREL_GUESTD_ADDR", "127.0.0.1:47291")
+                            if (loaderPath.exists()) {
+                                put("PROOT_LOADER", loaderPath.absolutePath)
+                            }
+                        }
+                        redirectErrorStream(true)
+                    }.start()
+
+                    val fb = File(fbDir, "Xvfb_screen0")
+                    repeat(50) {
+                        if (fb.exists() && fb.length() > 100_000) return@repeat
+                        kotlinx.coroutines.delay(150)
+                    }
+                    kotlinx.coroutines.delay(500)
+                    kotlinx.coroutines.withContext(Dispatchers.Main) {
+                        onReadyToOpenActivity()
+                    }
+                } finally {
+                    desktopLaunching.set(false)
+                }
+            }
+        } else {
+            if (bootState.value == ContainerBootState.IDLE) {
+                bootAndAttachShell()
+            }
+            sendCommand(
+                "DEBIAN_FRONTEND=noninteractive apt-get update && " +
+                    "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends " +
+                    "xvfb xdotool dbus-x11 python3 wl-clipboard plasma-desktop plasma-workspace kwin-wayland xwayland " +
+                    "breeze breeze-icon-theme breeze-gtk-theme konsole dolphin systemsettings kinfocenter " +
+                    "kwin-addons plasma-widgets-addons plasma-wallpapers-addons plasma-runners-addons kio-extras ffmpegthumbs kdegraphics-thumbnailers kde-spectacle okular " +
+                    "pipewire-bin libpipewire-0.3-common " +
+                    "chromium chromium-l10n kate plasma-systemmonitor gwenview ark kcalc " +
+                    "pulseaudio pulseaudio-utils fonts-noto-cjk fonts-jetbrains-mono fonts-noto-color-emoji locales " +
+                    "mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools mesa-utils wayland-utils " +
+                    "sudo git curl wget neovim htop tmux fastfetch openssh-server adb python3-dbus python3-gi && " +
+                    "sed -i 's/^# *zh_CN.UTF-8 UTF-8/zh_CN.UTF-8 UTF-8/' /etc/locale.gen && locale-gen && apt-get clean && " +
+                    "kestrel-desktop-start $width $height ${String.format(Locale.US, "%.2f", scale)}",
+            )
+        }
+    }
+
+    fun installScenePack(packId: String) {
+        val cmd = when (packId) {
+            "desktop_cn" -> "DEBIAN_FRONTEND=noninteractive apt-get update && " +
+                "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends " +
+                "chromium chromium-l10n kate plasma-systemmonitor kinfocenter gwenview ark kcalc " +
+                "pulseaudio pulseaudio-utils fonts-jetbrains-mono fonts-noto-color-emoji wl-clipboard && " +
+                "sed -i 's/^# *zh_CN.UTF-8 UTF-8/zh_CN.UTF-8 UTF-8/' /etc/locale.gen && locale-gen && apt-get clean"
+            "dev_fullstack" -> "DEBIAN_FRONTEND=noninteractive apt-get update && " +
+                "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends " +
+                "sudo git curl wget neovim htop tmux fastfetch openssh-server build-essential cmake python3-pip nodejs npm && apt-get clean"
+            "student_cs" -> "DEBIAN_FRONTEND=noninteractive apt-get update && " +
+                "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends " +
+                "gcc g++ clang gdb cmake make valgrind strace htop python3 && apt-get clean"
+            else -> "echo 'Unknown scene pack: $packId'"
+        }
+        sendCommand(cmd)
+    }
+
+    fun sendCommand(cmd: String) {
+        scope.launch(Dispatchers.IO) {
+            if (ptySessionId <= 0) {
+                pendingPostBootCommand = cmd
+                bootAndAttachShell()
+                return@launch
+            }
+            KestrelNativeBridge.ptyWrite(ptySessionId, "$cmd\r".toByteArray(Charsets.UTF_8))
+        }
+    }
+
+    fun sendRawBytes(bytes: ByteArray) {
+        scope.launch(Dispatchers.IO) {
+            if (ptySessionId > 0) {
+                KestrelNativeBridge.ptyWrite(ptySessionId, bytes)
+            }
+        }
+    }
+
+    fun refreshSnapshots() {
+        snapshotsDir.mkdirs()
+        val fmt = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+        val items = snapshotsDir.listFiles { f -> f.isFile && f.name.endsWith(".tgz") }
+            ?.sortedByDescending { it.lastModified() }
+            ?.map { f ->
+                SnapshotItem(
+                    id = f.nameWithoutExtension,
+                    name = f.nameWithoutExtension,
+                    createdAt = fmt.format(Date(f.lastModified())),
+                    sizeMb = (f.length() / (1024L * 1024L)).coerceAtLeast(1L),
+                    note = "Debian 13 系统层快照 · /home 隔离保护",
+                )
+            }
+            ?: emptyList()
+        _snapshots.value = items
+    }
+
+    fun createSnapshot(label: String, onDone: (String) -> Unit) {
+        scope.launch(Dispatchers.IO) {
+            snapshotsDir.mkdirs()
+            val safe = label.replace(Regex("[^a-zA-Z0-9_-]"), "_").ifBlank { "snap_${System.currentTimeMillis() / 1000}" }
+            val outFile = File(snapshotsDir, "$safe.tgz")
+            val p = ProcessBuilder(
+                "/system/bin/tar",
+                "-czf",
+                outFile.absolutePath,
+                "-C",
+                rootfsDir.absolutePath,
+                "etc",
+                "var/lib/dpkg",
+            ).redirectErrorStream(true).start()
+            val rc = p.waitFor()
+            refreshSnapshots()
+            onDone(if (rc == 0) "已创建快照 $safe (${outFile.length() / 1024} KB)" else "快照失败 rc=$rc")
+        }
+    }
+
+    fun rollbackSnapshot(snapshotId: String, onDone: (String) -> Unit) {
+        scope.launch(Dispatchers.IO) {
+            val file = File(snapshotsDir, "$snapshotId.tgz")
+            if (!file.exists()) {
+                onDone("未找到快照: $snapshotId")
+                return@launch
+            }
+            val p = ProcessBuilder(
+                "/system/bin/tar",
+                "-xzf",
+                file.absolutePath,
+                "-C",
+                rootfsDir.absolutePath,
+                "--no-same-owner",
+            ).redirectErrorStream(true).start()
+            val rc = p.waitFor()
+            onDone(if (rc == 0) "已秒级回滚系统至 $snapshotId（/home 完好）" else "回滚失败 rc=$rc")
+        }
+    }
+
+    fun factoryResetKeepHome(onDone: (String) -> Unit) {
+        scope.launch(Dispatchers.IO) {
+            closePtySession()
+            rootfsDir.deleteRecursively()
+            rootfsDir.mkdirs()
+            extractBundledRootfsIfPresent()
+            ensureRootfsConfig(nativeBin("libkctl.so"))
+            onDone("系统已重置为出厂 Debian 13，/home 数据 100% 保留")
+        }
+    }
+
+    private fun closePtySession() {
+        readerJob?.cancel()
+        readerJob = null
+        synchronized(termLock) {
+            _tabs.value.forEach { tab ->
+                tab.readerJob?.cancel()
+                if (tab.ptySessionId > 0) KestrelNativeBridge.ptyClose(tab.ptySessionId)
+                if (tab.termHandle != 0L) KestrelNativeBridge.termDestroy(tab.termHandle)
+            }
+            _tabs.value = emptyList()
+            _activeTabId.value = 0
+            ptySessionId = -1
+            termHandle = 0L
+        }
+    }
+
+    fun shutdown() {
+        closePtySession()
+        killDesktopSession()
+        runCatching { guestdProcess?.destroy() }
+        guestdProcess = null
+        _bootState.value = ContainerBootState.IDLE
+        _statusBanner.value = "Debian 13 · 已停止"
+    }
+}

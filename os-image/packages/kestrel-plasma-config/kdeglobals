@@ -1,0 +1,13 @@
+[General]
+ColorScheme=BreezeDark
+font=Noto Sans,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+fixed=JetBrains Mono,10,-1,5,400,0,0,0,0,0,0,0,0,0,0,1
+
+[KDE]
+AnimationDurationFactor=0.5
+LookAndFeelPackage=org.kde.breezedark.desktop
+SingleClick=false
+
+[Baloo]
+Basic Settings=false
+Indexing-Enabled=false

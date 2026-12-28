@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="open_desktop"
+        android:enabled="true"
+        android:icon="@drawable/ic_kestrel_mark"
+        android:shortcutShortLabel="@string/shortcut_desktop_short"
+        android:shortcutLongLabel="@string/shortcut_desktop_long">
+        <intent
+            android:action="dev.kestrel.linux.action.SHORTCUT_DESKTOP"
+            android:targetPackage="dev.kestrel.linux"
+            android:targetClass="dev.kestrel.linux.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_terminal"
+        android:enabled="true"
+        android:icon="@drawable/ic_nav_terminal"
+        android:shortcutShortLabel="@string/shortcut_terminal_short"
+        android:shortcutLongLabel="@string/shortcut_terminal_long">
+        <intent
+            android:action="dev.kestrel.linux.action.SHORTCUT_TERMINAL"
+            android:targetPackage="dev.kestrel.linux"
+            android:targetClass="dev.kestrel.linux.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="toggle_freeze"
+        android:enabled="true"
+        android:icon="@drawable/ic_freeze_crystal"
+        android:shortcutShortLabel="@string/shortcut_freeze_short"
+        android:shortcutLongLabel="@string/shortcut_freeze_long">
+        <intent
+            android:action="dev.kestrel.linux.action.SHORTCUT_FREEZE"
+            android:targetPackage="dev.kestrel.linux"
+            android:targetClass="dev.kestrel.linux.MainActivity" />
+    </shortcut>
+</shortcuts>

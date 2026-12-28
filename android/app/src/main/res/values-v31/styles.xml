@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Kestrel" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/kestrel_obsidian</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowSplashScreenBackground">#050608</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_kestrel_fg</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#050608</item>
+    </style>
+</resources>

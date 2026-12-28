@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kestrel</string>
+    <string name="nav_workstation">Workstation</string>
+    <string name="nav_terminal">Terminal</string>
+    <string name="nav_doctor">Doctor</string>
+    <string name="nav_power_usb">Power &amp; USB</string>
+
+    <string name="hero_title">Kestrel Debian 13</string>
+    <string name="hero_subtitle">KDE Plasma 6 Wayland · %1$s</string>
+    <string name="status_stopped">STOPPED</string>
+    <string name="status_running">RUNNING</string>
+    <string name="status_server">SERVER</string>
+    <string name="status_frozen">FROZEN</string>
+
+    <string name="btn_launch_plasma">Launch Plasma 6</string>
+    <string name="btn_smart_freeze">Smart Freeze</string>
+    <string name="btn_thaw">Thaw (&lt;300ms)</string>
+    <string name="btn_server">Server</string>
+    <string name="btn_desktop">Desktop</string>
+    <string name="btn_ext_4k">Ext 4K (%1$d)</string>
+    <string name="btn_stop">Stop</string>
+
+    <string name="card_snapshots_title">Snapshots &amp; /home Volume</string>
+    <string name="card_snapshots_desc">Persistent /home is mounted separately and exposed via Android SAF Files.</string>
+    <string name="btn_new_snapshot">+ Snapshot</string>
+    <string name="btn_rollback">Rollback</string>
+    <string name="btn_factory_reset">Reset OS (Keep /home)</string>
+
+    <string name="card_pin_title">Pin Linux Commands to Home Screen</string>
+    <string name="btn_pin_vscode">Pin VS Code</string>
+    <string name="btn_pin_ssh">Pin SSH Server</string>
+
+    <string name="term_placeholder">Run Debian 13 command (e.g. uname -a, kctl ping)</string>
+    <string name="term_send">Send</string>
+    <string name="term_boot_debian">Boot Debian 13</string>
+    <string name="term_clear">Clear</string>
+    <string name="term_status_ready">Debian 13 Live Shell</string>
+    <string name="term_status_booting">Booting Debian 13...</string>
+    <string name="term_status_not_installed">Rootfs Not Installed</string>
+
+    <string name="doctor_title">Hardware Doctor · Grade %1$s</string>
+    <string name="doctor_adb_title">Zero-PC Wireless ADB / Shizuku Onboarding</string>
+    <string name="doctor_adb_desc">Enter the 6-digit Wireless Debugging pairing code (or start Shizuku) to unlock AVF &amp; disable Phantom Process Killer.</string>
+    <string name="doctor_code_hint">6-digit code</string>
+    <string name="btn_pair">Pair</string>
+    <string name="btn_fix">Fix</string>
+
+    <string name="power_card_title">Smart Freeze &amp; Power Control</string>
+    <string name="toggle_smart_freeze">Steam Deck Smart Freeze (&lt;300ms wake)</string>
+    <string name="toggle_charge_guard" formatted="false">Root Charge Guard (Stop 80% / Resume 75%)</string>
+    <string name="toggle_big_core">Root big.LITTLE Prime Core Pinning</string>
+
+    <string name="usb_card_title">USB OTG Peripheral Bridge</string>
+    <string name="usb_card_desc">Attach embedded debuggers, serial adapters, and USB devices via USB/IP or zero-module Serial PTY.</string>
+    <string name="btn_attach">Attach</string>
+    <string name="btn_detach">Detach</string>
+
+    <string name="notif_channel_name">Kestrel Workstation Engine</string>
+    <string name="notif_channel_desc">Persistent status and quick controls for Kestrel Linux runtime</string>
+    <string name="notif_desktop_title">Kestrel Debian 13 + Plasma 6</string>
+    <string name="notif_desktop_sub">Workstation active · IPC &amp; SAF online</string>
+    <string name="notif_headless_title">Kestrel Pocket Server (Headless)</string>
+    <string name="notif_headless_sub">SSH &amp; port forwarding active · Plasma 6 off</string>
+    <string name="notif_frozen_title">Kestrel Smart Frozen</string>
+    <string name="notif_frozen_sub">vCPU/cgroups paused · &lt;300ms instant resume ready</string>
+    <string name="notif_action_freeze">Freeze</string>
+    <string name="notif_action_thaw">Thaw</string>
+    <string name="notif_action_stop">Stop</string>
+
+    <string name="tile_label">Kestrel</string>
+    <string name="tile_stopped">Stopped</string>
+    <string name="tile_plasma">Plasma 6</string>
+    <string name="tile_server">Pocket Server</string>
+    <string name="tile_frozen">Frozen (&lt;300ms)</string>
+
+    <string name="shortcut_desktop_short">Plasma 6</string>
+    <string name="shortcut_desktop_long">Enter Plasma 6 Desktop</string>
+    <string name="shortcut_terminal_short">Terminal</string>
+    <string name="shortcut_terminal_long">Open Debian 13 Terminal</string>
+    <string name="shortcut_freeze_short">Smart Freeze</string>
+    <string name="shortcut_freeze_long">Toggle Smart Freeze</string>
+</resources>

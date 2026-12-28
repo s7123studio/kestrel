@@ -1,0 +1,1 @@
+-keep class dev.kestrel.linux.bridge.KestrelNativeBridge { *; }

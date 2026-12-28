@@ -1,0 +1,10 @@
+[package]
+name = "kestrel-display-bridge"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Shared-memory Wayland/X11 display protocol, external display geometry, and evdev input mapper for Kestrel"
+
+[dependencies]
+kestrel-proto = { path = "../kestrel-proto" }
+serde.workspace = true

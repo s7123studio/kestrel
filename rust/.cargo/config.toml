@@ -1,0 +1,18 @@
+# Kestrel cross-compilation & 16KB Page Size alignment settings
+# Android 15+ requires all ELF PT_LOAD segments to be aligned to at least 16384 bytes (16KB).
+
+[target.aarch64-linux-android]
+rustflags = [
+    "-C", "link-arg=-Wl,-z,max-page-size=16384",
+    "-C", "link-arg=-Wl,-z,common-page-size=16384",
+]
+
+[target.aarch64-unknown-linux-gnu]
+rustflags = [
+    "-C", "link-arg=-Wl,-z,max-page-size=65536",
+]
+
+[target.aarch64-unknown-linux-musl]
+rustflags = [
+    "-C", "link-arg=-Wl,-z,max-page-size=65536",
+]

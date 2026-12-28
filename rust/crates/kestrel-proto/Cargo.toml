@@ -1,0 +1,16 @@
+[package]
+name = "kestrel-proto"
+version.workspace = true
+edition.workspace = true
+license = "MIT OR Apache-2.0"
+description = "Shared host-guest multiplexed wire protocol and Protobuf messages for Kestrel"
+
+[dependencies]
+bitflags.workspace = true
+bytes.workspace = true
+prost.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+sha2.workspace = true
+hex.workspace = true

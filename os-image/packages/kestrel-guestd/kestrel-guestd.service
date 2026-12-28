@@ -1,0 +1,14 @@
+[Unit]
+Description=Kestrel Guest Daemon (IPC, SAF, Clipboard, Audio, Port Forwarding)
+After=network-online.target dbus.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/kestrel-guestd --listen 127.0.0.1:47291 --saf-root /home
+Restart=always
+RestartSec=1
+OOMScoreAdjust=-500
+
+[Install]
+WantedBy=multi-user.target
