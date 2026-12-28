@@ -85,7 +85,12 @@ pub struct Frame {
 }
 
 impl Frame {
-    pub fn new(channel: Channel, stream_id: u32, flags: FrameFlags, payload: impl Into<Bytes>) -> Self {
+    pub fn new(
+        channel: Channel,
+        stream_id: u32,
+        flags: FrameFlags,
+        payload: impl Into<Bytes>,
+    ) -> Self {
         let payload = payload.into();
         Self {
             header: FrameHeader {
@@ -106,7 +111,8 @@ impl Frame {
         msg: &M,
     ) -> Self {
         let mut buf = BytesMut::with_capacity(msg.encoded_len());
-        msg.encode(&mut buf).expect("encoding to BytesMut cannot fail");
+        msg.encode(&mut buf)
+            .expect("encoding to BytesMut cannot fail");
         Self::new(channel, stream_id, flags, buf.freeze())
     }
 
@@ -129,7 +135,10 @@ impl Frame {
         Ok(buf.freeze())
     }
 
-    pub async fn write_to<W: AsyncWrite + Unpin>(&self, writer: &mut W) -> Result<(), ProtocolError> {
+    pub async fn write_to<W: AsyncWrite + Unpin>(
+        &self,
+        writer: &mut W,
+    ) -> Result<(), ProtocolError> {
         let encoded = self.encode_to_bytes()?;
         writer.write_all(&encoded).await?;
         writer.flush().await?;

@@ -24,7 +24,11 @@ pub struct RgbColor {
 
 impl RgbColor {
     /// Kestrel Carbon Obsidian terminal defaults
-    pub const DEFAULT_FG: Self = Self { r: 236, g: 239, b: 244 };
+    pub const DEFAULT_FG: Self = Self {
+        r: 236,
+        g: 239,
+        b: 244,
+    };
     pub const DEFAULT_BG: Self = Self { r: 8, g: 9, b: 11 };
 
     #[inline]
@@ -469,7 +473,11 @@ impl Perform for GridState {
             }
             // DECSTBM: Set Top and Bottom Margins (critical for nano / vim / tmux!)
             ([], 'r') => {
-                let top = if p0 == 0 { 0 } else { (p0 - 1).min(self.rows - 1) };
+                let top = if p0 == 0 {
+                    0
+                } else {
+                    (p0 - 1).min(self.rows - 1)
+                };
                 let bottom = if p1 == 0 {
                     self.rows - 1
                 } else {
@@ -713,9 +721,14 @@ impl TerminalEngine {
         }
         let max_off = self.state.scrollback.len();
         let next = if delta_lines >= 0 {
-            self.state.scroll_offset.saturating_add(delta_lines as usize).min(max_off)
+            self.state
+                .scroll_offset
+                .saturating_add(delta_lines as usize)
+                .min(max_off)
         } else {
-            self.state.scroll_offset.saturating_sub(delta_lines.unsigned_abs() as usize)
+            self.state
+                .scroll_offset
+                .saturating_sub(delta_lines.unsigned_abs() as usize)
         };
         self.state.scroll_offset = next;
         self.state.mark_all_dirty();
@@ -757,7 +770,11 @@ impl TerminalEngine {
         out.push(rows as i32);
         out.push(self.state.cursor_col as i32);
         out.push(self.state.cursor_row as i32);
-        out.push(if self.state.cursor_visible && scroll_off == 0 { 1 } else { 0 });
+        out.push(if self.state.cursor_visible && scroll_off == 0 {
+            1
+        } else {
+            0
+        });
         out.push(if self.state.alt_screen { 1 } else { 0 });
 
         let push_row = |out: &mut Vec<i32>, row: &[Cell]| {
@@ -814,7 +831,13 @@ impl TerminalEngine {
             .state
             .active_grid()
             .iter()
-            .map(|row| row.iter().map(|c| c.ch).collect::<String>().trim_end().to_string())
+            .map(|row| {
+                row.iter()
+                    .map(|c| c.ch)
+                    .collect::<String>()
+                    .trim_end()
+                    .to_string()
+            })
             .collect();
         TerminalSnapshot {
             cols: self.state.cols,
@@ -843,7 +866,11 @@ mod tests {
         assert_eq!(snap.lines[0], "Hello Kestrel");
         assert_eq!(
             term.cell(0, 0).unwrap().fg,
-            RgbColor { r: 56, g: 189, b: 248 }
+            RgbColor {
+                r: 56,
+                g: 189,
+                b: 248
+            }
         );
 
         term.feed_bytes(b"\x1b]52;c;aGVsbG8=\x07");

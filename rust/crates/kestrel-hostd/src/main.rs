@@ -41,7 +41,10 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Commands::Version => {
-            println!("kestrel-hostd {} (page-align-target=16KB)", env!("CARGO_PKG_VERSION"));
+            println!(
+                "kestrel-hostd {} (page-align-target=16KB)",
+                env!("CARGO_PKG_VERSION")
+            );
         }
         Commands::Doctor { probe_file } => {
             let raw = std::fs::read_to_string(probe_file)?;

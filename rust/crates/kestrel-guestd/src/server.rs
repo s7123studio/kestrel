@@ -167,10 +167,12 @@ mod tests {
         // 1. Ping
         let ping_env = ControlEnvelope {
             request_id: 1,
-            payload: Some(control_envelope::Payload::Ping(kestrel_proto::PingRequest {
-                client_timestamp_ms: 1000,
-                nonce: "e2e-check".into(),
-            })),
+            payload: Some(control_envelope::Payload::Ping(
+                kestrel_proto::PingRequest {
+                    client_timestamp_ms: 1000,
+                    nonce: "e2e-check".into(),
+                },
+            )),
         };
         Frame::from_prost(Channel::Control, 1, FrameFlags::PRIORITY, &ping_env)
             .write_to(&mut host_io)

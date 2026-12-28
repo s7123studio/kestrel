@@ -85,7 +85,12 @@ pub fn parse_shm_header(header: &[u8]) -> Option<ShmFbLayout> {
 
     // Standard XWD v7 big-endian header (Xvfb -fbdir Xvfb_screen0)
     let be = |off: usize| -> u32 {
-        u32::from_be_bytes([header[off], header[off + 1], header[off + 2], header[off + 3]])
+        u32::from_be_bytes([
+            header[off],
+            header[off + 1],
+            header[off + 2],
+            header[off + 3],
+        ])
     };
     let header_size = be(0) as usize;
     let file_version = be(4);
@@ -128,7 +133,11 @@ pub struct NativeDisplayBridge {
 
 #[cfg(target_os = "android")]
 impl NativeDisplayBridge {
-    pub unsafe fn attach(jni_env: *mut c_void, surface_obj: *mut c_void, shm_path: String) -> Option<Self> {
+    pub unsafe fn attach(
+        jni_env: *mut c_void,
+        surface_obj: *mut c_void,
+        shm_path: String,
+    ) -> Option<Self> {
         let window = ANativeWindow_fromSurface(jni_env, surface_obj);
         if window.is_null() {
             return None;
@@ -275,9 +284,13 @@ impl NativeDisplayBridge {
                 if layout.is_bgrx {
                     #[cfg(target_arch = "aarch64")]
                     {
-                        use std::arch::aarch64::{vdupq_n_u32, vld1q_u8, vorrq_u8, vqtbl1q_u8, vreinterpretq_u8_u32, vst1q_u8};
+                        use std::arch::aarch64::{
+                            vdupq_n_u32, vld1q_u8, vorrq_u8, vqtbl1q_u8, vreinterpretq_u8_u32,
+                            vst1q_u8,
+                        };
                         // Permute [B0,G0,R0,X0, B1,G1,R1,X1, ...] -> [R0,G0,B0,X0, R1,G1,B1,X1, ...]
-                        let swizzle_idx: [u8; 16] = [2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15];
+                        let swizzle_idx: [u8; 16] =
+                            [2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15];
                         let idx_vec = vld1q_u8(swizzle_idx.as_ptr());
                         let alpha_mask = vreinterpretq_u8_u32(vdupq_n_u32(0xFF00_0000));
                         let simd_w = copy_w & !3usize;
@@ -363,14 +376,18 @@ pub fn capture_shm_argb(shm_path: &str, max_w: u32, max_h: u32) -> Option<Vec<i3
     }
     let src_w = layout.width as usize;
     let src_h = layout.height as usize;
-    let (dst_w, dst_h) = if max_w > 0 && max_h > 0 && (layout.width > max_w || layout.height > max_h) {
-        let scale_w = max_w as f32 / layout.width as f32;
-        let scale_h = max_h as f32 / layout.height as f32;
-        let s = scale_w.min(scale_h);
-        (((layout.width as f32 * s) as usize).max(1), ((layout.height as f32 * s) as usize).max(1))
-    } else {
-        (src_w, src_h)
-    };
+    let (dst_w, dst_h) =
+        if max_w > 0 && max_h > 0 && (layout.width > max_w || layout.height > max_h) {
+            let scale_w = max_w as f32 / layout.width as f32;
+            let scale_h = max_h as f32 / layout.height as f32;
+            let s = scale_w.min(scale_h);
+            (
+                ((layout.width as f32 * s) as usize).max(1),
+                ((layout.height as f32 * s) as usize).max(1),
+            )
+        } else {
+            (src_w, src_h)
+        };
     let mut out = Vec::with_capacity(2 + dst_w * dst_h);
     out.push(dst_w as i32);
     out.push(dst_h as i32);
@@ -405,7 +422,7 @@ mod tests {
     fn parses_xvfb_xwd_and_ksfb_headers() {
         let mut xwd = vec![0u8; 128];
         xwd[0..4].copy_from_slice(&100u32.to_be_bytes()); // header_size
-        xwd[4..8].copy_from_slice(&7u32.to_be_bytes());   // XWD v7
+        xwd[4..8].copy_from_slice(&7u32.to_be_bytes()); // XWD v7
         xwd[16..20].copy_from_slice(&1280u32.to_be_bytes());
         xwd[20..24].copy_from_slice(&720u32.to_be_bytes());
         xwd[44..48].copy_from_slice(&32u32.to_be_bytes());

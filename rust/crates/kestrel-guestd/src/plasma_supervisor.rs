@@ -50,18 +50,24 @@ impl PlasmaSessionSupervisor {
 
     pub fn build_environment(&self) -> HashMap<String, String> {
         let mut env = HashMap::new();
-        env.insert("XDG_RUNTIME_DIR".into(), self.config.xdg_runtime_dir.clone());
+        env.insert(
+            "XDG_RUNTIME_DIR".into(),
+            self.config.xdg_runtime_dir.clone(),
+        );
         env.insert("XDG_SESSION_TYPE".into(), "wayland".into());
         env.insert("XDG_CURRENT_DESKTOP".into(), "KDE".into());
         env.insert("KDE_SESSION_VERSION".into(), "6".into());
         env.insert("QT_QPA_PLATFORM".into(), "wayland".into());
-        env.insert("WAYLAND_DISPLAY".into(), self.config.wayland_display.clone());
-        env.insert("KWIN_COMPOSE".into(), "O2ES".into());
         env.insert(
-            "KWIN_DRM_DEVICES".into(),
-            "/dev/dri/card0".into(),
+            "WAYLAND_DISPLAY".into(),
+            self.config.wayland_display.clone(),
         );
-        env.insert("PULSE_SERVER".into(), "unix:/run/kestrel/pipewire-pulse.sock".into());
+        env.insert("KWIN_COMPOSE".into(), "O2ES".into());
+        env.insert("KWIN_DRM_DEVICES".into(), "/dev/dri/card0".into());
+        env.insert(
+            "PULSE_SERVER".into(),
+            "unix:/run/kestrel/pipewire-pulse.sock".into(),
+        );
         if self.config.use_turnip_zink {
             env.insert("MESA_LOADER_DRIVER_OVERRIDE".into(), "zink".into());
             env.insert("GALLIUM_DRIVER".into(), "zink".into());

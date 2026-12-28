@@ -103,7 +103,8 @@ impl RuntimeBackend for AvfBackend {
 
         Ok(BackendSelection {
             selected_tier: self.tier(),
-            reason: "pKVM + AVF available; running full ARM64 Linux kernel with systemd & Docker".into(),
+            reason: "pKVM + AVF available; running full ARM64 Linux kernel with systemd & Docker"
+                .into(),
             launch_command: cmd,
             environment: env,
         })
@@ -227,7 +228,9 @@ impl RuntimeBackend for RootNsBackend {
 
         Ok(BackendSelection {
             selected_tier: self.tier(),
-            reason: "Root privileges detected; running native Linux Namespaces + OverlayFS + cgroups v2".into(),
+            reason:
+                "Root privileges detected; running native Linux Namespaces + OverlayFS + cgroups v2"
+                    .into(),
             launch_command: cmd,
             environment: env,
         })
@@ -342,7 +345,9 @@ mod tests {
         };
         let cfg = BackendConfig {
             instance_dir: PathBuf::from("/data/user/0/dev.kestrel.linux/files/instances/default"),
-            rootfs_path: PathBuf::from("/data/user/0/dev.kestrel.linux/files/instances/default/rootfs"),
+            rootfs_path: PathBuf::from(
+                "/data/user/0/dev.kestrel.linux/files/instances/default/rootfs",
+            ),
             home_path: PathBuf::from("/data/user/0/dev.kestrel.linux/files/instances/default/home"),
             ipc_endpoint: "/run/kestrel/host.sock".into(),
             vcpu_count: 6,

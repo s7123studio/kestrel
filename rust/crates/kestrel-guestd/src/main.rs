@@ -7,7 +7,11 @@ use kestrel_guestd::GuestDaemon;
 use tokio::net::TcpListener;
 
 #[derive(Parser)]
-#[command(name = "kestrel-guestd", version, about = "Kestrel Debian 13 Guest Daemon")]
+#[command(
+    name = "kestrel-guestd",
+    version,
+    about = "Kestrel Debian 13 Guest Daemon"
+)]
 struct Args {
     /// TCP bind address for dev/bridge testing (production Linux also binds /run/kestrel/host.sock or AF_VSOCK)
     #[arg(long, default_value = "127.0.0.1:47291")]

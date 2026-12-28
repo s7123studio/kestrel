@@ -69,11 +69,7 @@ pub unsafe extern "C" fn kestrel_term_feed(
 /// # Safety
 /// `handle` must be valid.
 #[no_mangle]
-pub unsafe extern "C" fn kestrel_term_resize(
-    handle: *mut TerminalEngine,
-    cols: u32,
-    rows: u32,
-) {
+pub unsafe extern "C" fn kestrel_term_resize(handle: *mut TerminalEngine, cols: u32, rows: u32) {
     if handle.is_null() {
         return;
     }

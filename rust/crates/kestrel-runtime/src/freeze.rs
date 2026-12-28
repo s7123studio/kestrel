@@ -193,7 +193,10 @@ mod tests {
             ctrl.on_app_backgrounded(t0),
             FreezeAction::EnterGracePeriod { deadline_secs: 20 }
         );
-        assert_eq!(ctrl.poll_tick(t0 + Duration::from_secs(10)), FreezeAction::NoOp);
+        assert_eq!(
+            ctrl.poll_tick(t0 + Duration::from_secs(10)),
+            FreezeAction::NoOp
+        );
         assert_eq!(
             ctrl.poll_tick(t0 + Duration::from_secs(21)),
             FreezeAction::ExecuteFreeze

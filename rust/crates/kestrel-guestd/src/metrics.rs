@@ -21,7 +21,11 @@ pub fn collect_system_metrics(mode: OperatingMode, active_wakelocks: u32) -> Sys
 
     SystemMetrics {
         cpu_cores,
-        gpu_utilization_pct: if mode == OperatingMode::Desktop { 18.0 } else { 0.0 },
+        gpu_utilization_pct: if mode == OperatingMode::Desktop {
+            18.0
+        } else {
+            0.0
+        },
         mem_total_bytes: mem_total,
         mem_used_bytes: mem_used,
         mem_balloon_reclaimed_bytes: 0,

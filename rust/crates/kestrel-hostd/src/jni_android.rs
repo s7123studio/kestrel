@@ -99,13 +99,26 @@ pub extern "system" fn Java_dev_kestrel_linux_bridge_KestrelNativeBridge_nativeP
     cols: jint,
     rows: jint,
 ) -> jint {
-    let exe: String = env.get_string(&executable).map(|s| s.into()).unwrap_or_default();
-    let cwd_str: String = env.get_string(&cwd).map(|s| s.into()).unwrap_or_else(|_| "/".into());
+    let exe: String = env
+        .get_string(&executable)
+        .map(|s| s.into())
+        .unwrap_or_default();
+    let cwd_str: String = env
+        .get_string(&cwd)
+        .map(|s| s.into())
+        .unwrap_or_else(|_| "/".into());
     let arg_vec = read_string_array(&mut env, &args);
     let env_vec = read_string_array(&mut env, &env_vars);
 
-    pty::spawn_pty(&exe, &arg_vec, &env_vec, &cwd_str, cols.max(20) as u16, rows.max(5) as u16)
-        .unwrap_or(-1)
+    pty::spawn_pty(
+        &exe,
+        &arg_vec,
+        &env_vec,
+        &cwd_str,
+        cols.max(20) as u16,
+        rows.max(5) as u16,
+    )
+    .unwrap_or(-1)
 }
 
 #[no_mangle]
@@ -132,7 +145,13 @@ pub extern "system" fn Java_dev_kestrel_linux_bridge_KestrelNativeBridge_nativeP
     data: JByteArray,
 ) -> jboolean {
     match env.convert_byte_array(data) {
-        Ok(bytes) => if pty::write_pty(session_id, &bytes) { 1 } else { 0 },
+        Ok(bytes) => {
+            if pty::write_pty(session_id, &bytes) {
+                1
+            } else {
+                0
+            }
+        }
         Err(_) => 0,
     }
 }
@@ -281,7 +300,10 @@ pub extern "system" fn Java_dev_kestrel_linux_bridge_KestrelNativeBridge_nativeD
     surface: JObject,
     shm_path: JString,
 ) -> jlong {
-    let path: String = env.get_string(&shm_path).map(|s| s.into()).unwrap_or_default();
+    let path: String = env
+        .get_string(&shm_path)
+        .map(|s| s.into())
+        .unwrap_or_default();
     let raw_env = env.get_raw() as *mut std::ffi::c_void;
     let raw_surface = surface.as_raw() as *mut std::ffi::c_void;
     match unsafe { NativeDisplayBridge::attach(raw_env, raw_surface, path) } {
@@ -365,12 +387,13 @@ pub extern "system" fn Java_dev_kestrel_linux_bridge_KestrelNativeBridge_nativeC
     max_w: jint,
     max_h: jint,
 ) -> jintArray {
-    let path: String = env.get_string(&shm_path).map(|s| s.into()).unwrap_or_default();
-    let Some(argb) = crate::display_surface::capture_shm_argb(
-        &path,
-        max_w.max(0) as u32,
-        max_h.max(0) as u32,
-    ) else {
+    let path: String = env
+        .get_string(&shm_path)
+        .map(|s| s.into())
+        .unwrap_or_default();
+    let Some(argb) =
+        crate::display_surface::capture_shm_argb(&path, max_w.max(0) as u32, max_h.max(0) as u32)
+    else {
         return std::ptr::null_mut();
     };
     match env.new_int_array(argb.len() as i32) {

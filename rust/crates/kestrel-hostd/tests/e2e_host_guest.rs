@@ -108,6 +108,9 @@ fn ffi_bridge_doctor_terminal_and_display_work_cleanly() {
 
         // Display & Keycode FFI
         assert_eq!(kestrel_map_keycode(111), 1); // Esc -> KEY_ESC
-        assert_eq!(kestrel_display_recommended_scale(3840, 2160, 160, true), 1.5);
+        assert_eq!(
+            kestrel_display_recommended_scale(3840, 2160, 160, true),
+            1.5
+        );
     }
 }

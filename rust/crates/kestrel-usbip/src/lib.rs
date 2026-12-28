@@ -109,7 +109,8 @@ pub fn build_descriptor(
     product_name: &str,
     guest_has_vhci_hcd: bool,
 ) -> UsbDeviceDescriptor {
-    let (transport, _) = select_transport_mode(vendor_id, product_id, usb_class, guest_has_vhci_hcd);
+    let (transport, _) =
+        select_transport_mode(vendor_id, product_id, usb_class, guest_has_vhci_hcd);
     UsbDeviceDescriptor {
         bus_id: bus_id.to_string(),
         vendor_id: vendor_id as u32,
@@ -127,8 +128,14 @@ mod tests {
 
     #[test]
     fn recognizes_embedded_adapters_and_roundtrips_usbip_header() {
-        assert_eq!(classify_usb_device(0x1A86, 0x7523, 0xFF), SerialDriverKind::Ch340);
-        assert_eq!(classify_usb_device(0x0483, 0x374B, 0x00), SerialDriverKind::StLinkDebug);
+        assert_eq!(
+            classify_usb_device(0x1A86, 0x7523, 0xFF),
+            SerialDriverKind::Ch340
+        );
+        assert_eq!(
+            classify_usb_device(0x0483, 0x374B, 0x00),
+            SerialDriverKind::StLinkDebug
+        );
         assert_eq!(
             select_transport_mode(0x10C4, 0xEA60, 0xFF, false),
             ("serial_pty", SerialDriverKind::Cp210x)

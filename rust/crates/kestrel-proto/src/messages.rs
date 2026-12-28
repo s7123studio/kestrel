@@ -324,7 +324,10 @@ pub struct SafResponse {
 pub struct ControlEnvelope {
     #[prost(uint64, tag = "1")]
     pub request_id: u64,
-    #[prost(oneof = "control_envelope::Payload", tags = "10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23")]
+    #[prost(
+        oneof = "control_envelope::Payload",
+        tags = "10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23"
+    )]
     pub payload: Option<control_envelope::Payload>,
 }
 

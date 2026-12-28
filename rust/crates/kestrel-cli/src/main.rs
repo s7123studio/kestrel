@@ -71,7 +71,10 @@ enum Commands {
     },
 }
 
-async fn send_control(endpoint: &str, payload: control_envelope::Payload) -> Result<ControlEnvelope> {
+async fn send_control(
+    endpoint: &str,
+    payload: control_envelope::Payload,
+) -> Result<ControlEnvelope> {
     let mut stream = TcpStream::connect(endpoint).await?;
     let env = ControlEnvelope {
         request_id: 1,
@@ -118,15 +121,17 @@ async fn main() -> Result<()> {
             }
         }
         Commands::Status { json } => {
-            let resp =
-                send_control(&endpoint, control_envelope::Payload::GetMetrics(true)).await?;
+            let resp = send_control(&endpoint, control_envelope::Payload::GetMetrics(true)).await?;
             match resp.payload {
                 Some(control_envelope::Payload::Metrics(m)) => {
                     if json {
                         println!("{}", serde_json::to_string_pretty(&m)?);
                     } else {
                         println!("Kestrel Status:");
-                        println!("  Mode: {:?}", OperatingMode::try_from(m.mode).unwrap_or(OperatingMode::Desktop));
+                        println!(
+                            "  Mode: {:?}",
+                            OperatingMode::try_from(m.mode).unwrap_or(OperatingMode::Desktop)
+                        );
                         println!(
                             "  Memory: {:.2} / {:.2} GiB (Swap: {:.2} / {:.2} GiB)",
                             m.mem_used_bytes as f64 / (1024.0 * 1024.0 * 1024.0),
@@ -154,7 +159,10 @@ async fn main() -> Result<()> {
                                 .join(", ");
                             println!("  Thermals: {t_summary}");
                         }
-                        println!("  GPU Load: {:.1}% | Active Wakelocks: {}", m.gpu_utilization_pct, m.active_wakelocks);
+                        println!(
+                            "  GPU Load: {:.1}% | Active Wakelocks: {}",
+                            m.gpu_utilization_pct, m.active_wakelocks
+                        );
                     }
                 }
                 other => anyhow::bail!("unexpected response: {other:?}"),

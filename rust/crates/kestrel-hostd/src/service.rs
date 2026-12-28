@@ -30,7 +30,9 @@ impl HostDaemon {
         let profile = ChargingController::known_oem_profiles().into_iter().next();
         Self {
             runtime: AdaptiveRuntimeEngine::new(),
-            freeze: Arc::new(Mutex::new(SmartFreezeController::new(FreezeConfig::default()))),
+            freeze: Arc::new(Mutex::new(SmartFreezeController::new(
+                FreezeConfig::default(),
+            ))),
             charging: Arc::new(Mutex::new(ChargingController::new(
                 ChargeGuardConfig::default(),
                 profile,

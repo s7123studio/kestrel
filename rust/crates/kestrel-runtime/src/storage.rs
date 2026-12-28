@@ -111,7 +111,10 @@ impl StorageManager {
         // Seed marker in rootfs & persistent /home so reset tests can verify separation
         let rootfs_marker = self.rootfs_dir().join("etc_kestrel_version");
         if !rootfs_marker.exists() {
-            fs::write(&rootfs_marker, format!("kestrel-debian-13:{image_version}\n"))?;
+            fs::write(
+                &rootfs_marker,
+                format!("kestrel-debian-13:{image_version}\n"),
+            )?;
         }
         let home_marker = self.home_dir().join(".kestrel_home_volume");
         if !home_marker.exists() {
@@ -187,7 +190,10 @@ impl StorageManager {
 
     /// 1-click "Factory Reset OS (Keep /home)": wipes writable rootfs and restores base state
     /// while leaving the independent /home volume completely untouched.
-    pub fn factory_reset_keep_home(&self, base_image_version: &str) -> Result<InstanceMetadata, StorageError> {
+    pub fn factory_reset_keep_home(
+        &self,
+        base_image_version: &str,
+    ) -> Result<InstanceMetadata, StorageError> {
         let mut meta = self.load_meta()?;
         let rootfs = self.rootfs_dir();
         if rootfs.exists() {
@@ -267,7 +273,9 @@ mod tests {
         fs::write(&etc_cfg, "version=1").unwrap();
 
         // Take snapshot
-        let snap = mgr.create_snapshot("clean-plasma6", "Before apt upgrade").unwrap();
+        let snap = mgr
+            .create_snapshot("clean-plasma6", "Before apt upgrade")
+            .unwrap();
 
         // Break rootfs
         fs::write(&etc_cfg, "BROKEN_CONFIG").unwrap();

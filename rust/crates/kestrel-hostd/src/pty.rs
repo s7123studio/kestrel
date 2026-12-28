@@ -46,9 +46,15 @@ pub fn spawn_pty(
 
     // Open /dev/ptmx directly (works identically on Android Bionic and standard Linux without libutil)
     unsafe {
-        master_fd = libc::open(b"/dev/ptmx\0".as_ptr() as *const libc::c_char, libc::O_RDWR | libc::O_NOCTTY);
+        master_fd = libc::open(
+            b"/dev/ptmx\0".as_ptr() as *const libc::c_char,
+            libc::O_RDWR | libc::O_NOCTTY,
+        );
         if master_fd < 0 {
-            return Err(format!("open(/dev/ptmx) failed: {}", std::io::Error::last_os_error()));
+            return Err(format!(
+                "open(/dev/ptmx) failed: {}",
+                std::io::Error::last_os_error()
+            ));
         }
         if libc::grantpt(master_fd) != 0 || libc::unlockpt(master_fd) != 0 {
             let err = std::io::Error::last_os_error();
@@ -145,7 +151,11 @@ pub fn read_pty(session_id: i32, max_bytes: usize) -> Option<Vec<u8>> {
 
 #[cfg(unix)]
 pub fn write_pty(session_id: i32, data: &[u8]) -> bool {
-    let fd = match sessions().lock().ok().and_then(|m| m.get(&session_id).map(|s| s.master_fd)) {
+    let fd = match sessions()
+        .lock()
+        .ok()
+        .and_then(|m| m.get(&session_id).map(|s| s.master_fd))
+    {
         Some(f) => f,
         None => return false,
     };
@@ -168,7 +178,11 @@ pub fn write_pty(session_id: i32, data: &[u8]) -> bool {
 
 #[cfg(unix)]
 pub fn resize_pty(session_id: i32, cols: u16, rows: u16) -> bool {
-    let fd = match sessions().lock().ok().and_then(|m| m.get(&session_id).map(|s| s.master_fd)) {
+    let fd = match sessions()
+        .lock()
+        .ok()
+        .and_then(|m| m.get(&session_id).map(|s| s.master_fd))
+    {
         Some(f) => f,
         None => return false,
     };
@@ -183,7 +197,11 @@ pub fn resize_pty(session_id: i32, cols: u16, rows: u16) -> bool {
 
 #[cfg(unix)]
 pub fn close_pty(session_id: i32) {
-    if let Some(sess) = sessions().lock().ok().and_then(|mut m| m.remove(&session_id)) {
+    if let Some(sess) = sessions()
+        .lock()
+        .ok()
+        .and_then(|mut m| m.remove(&session_id))
+    {
         unsafe {
             libc::kill(sess.child_pid, libc::SIGHUP);
             libc::kill(sess.child_pid, libc::SIGKILL);
