@@ -53,13 +53,16 @@ jobs:
         with:
           packages: "platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358"
       - name: Build 16KB-aligned ARM64 NEON native binaries
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
-          RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
+        working-directory: rust
         run: |
-          cargo install cargo-ndk --locked
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cargo ndk -t arm64-v8a -p 35 -o android/app/src/main/jniLibs build --manifest-path rust/Cargo.toml -p kestrel-hostd --release
+          NDK_ROOT="${ANDROID_NDK_LATEST_HOME:-${ANDROID_HOME}/ndk/28.2.13676358}"
+          NDK_BIN="${NDK_ROOT}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          CLANG="$(ls -1 "${NDK_BIN}"/aarch64-linux-android*-clang | sort -V | tail -n 1)"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="${CLANG}"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
+          cargo build --target aarch64-linux-android -p kestrel-hostd --release
+          mkdir -p ../android/app/src/main/jniLibs/arm64-v8a
+          cp target/aarch64-linux-android/release/libkestrel_hostd.so ../android/app/src/main/jniLibs/arm64-v8a/
       - name: Verify 16KB ELF PT_LOAD alignment (Android 15/16 Mandatory)
         run: |
           python3 scripts/test_16kb_verifier.py
