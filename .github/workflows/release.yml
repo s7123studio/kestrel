@@ -41,13 +41,15 @@ jobs:
 
       - name: Compile 16KB-aligned ARM64 NEON Rust engines
         working-directory: rust
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
-          RUSTFLAGS: "-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
         run: |
-          cargo install cargo-ndk --locked
+          NDK_ROOT="${ANDROID_NDK_LATEST_HOME:-${ANDROID_HOME}/ndk/28.2.13676358}"
+          NDK_BIN="${NDK_ROOT}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          CLANG="$(ls -1 "${NDK_BIN}"/aarch64-linux-android*-clang | sort -V | tail -n 1)"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="${CLANG}"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-z,common-page-size=16384"
+          cargo build --target aarch64-linux-android -p kestrel-hostd --release
           mkdir -p ../android/app/src/main/jniLibs/arm64-v8a
-          cargo ndk -t arm64-v8a -p 35 -o ../android/app/src/main/jniLibs build -p kestrel-hostd --release
+          cp target/aarch64-linux-android/release/libkestrel_hostd.so ../android/app/src/main/jniLibs/arm64-v8a/
 
       - name: Enforce 16KB ELF PT_LOAD alignment gate
         run: python3 scripts/verify_16kb_alignment.py android/app/src/main/jniLibs/arm64-v8a
