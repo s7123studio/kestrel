@@ -637,9 +637,11 @@ class MainActivity : ComponentActivity() {
                         KestrelCompatReportDialog(
                             preview = preview,
                             onAccept = {
-                                KestrelApp.instance.prefs.compatReportPrompted = true
                                 lifecycleScope.launch {
-                                    val (_, msg) = dev.kestrel.linux.system.KestrelCompatReporter.submit(preview)
+                                    val (ok, msg) = dev.kestrel.linux.system.KestrelCompatReporter.submit(preview)
+                                    if (ok) {
+                                        KestrelApp.instance.prefs.compatReportPrompted = true
+                                    }
                                     showCompatDialog = false
                                     Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
                                 }

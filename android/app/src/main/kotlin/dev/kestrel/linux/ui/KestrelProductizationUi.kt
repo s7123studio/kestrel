@@ -767,11 +767,26 @@ fun KestrelAboutOverlay(
             ) {
                 Text("运行环境摘要", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Titanium)
                 Text(envSummary, fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = KestrelColors.Steel, lineHeight = 16.sp)
-                TactileActionButton(
-                    label = "复制环境信息（便于反馈 Issue）",
-                    onClick = { onCopyEnvSummary(envSummary) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    TactileActionButton(
+                        label = "复制环境信息",
+                        onClick = { onCopyEnvSummary(envSummary) },
+                        modifier = Modifier.weight(1f),
+                    )
+                    TactileActionButton(
+                        label = "上报兼容情况",
+                        primary = true,
+                        onClick = {
+                            scope.launch {
+                                val preview = dev.kestrel.linux.system.KestrelCompatReporter.buildPreview(ctx, doctorReport)
+                                val (ok, msg) = dev.kestrel.linux.system.KestrelCompatReporter.submit(preview)
+                                if (ok) KestrelApp.instance.prefs.compatReportPrompted = true
+                                onToast(msg)
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
             // Open Source Attributions
