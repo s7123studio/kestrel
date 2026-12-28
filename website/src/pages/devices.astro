@@ -1,0 +1,91 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const devices = [
+  { model: 'vivo X90 Pro+ / V2254A', soc: 'Snapdragon 8 Gen 2 (Adreno 740)', os: 'Android 16 (SDK 36)', gpu: 'Turnip Vulkan 1.4 + Zink', tier: 'Userspace + HW GPU', status: 'Verified' },
+  { model: 'Google Pixel 8 / 9 Series', soc: 'Tensor G3 / G4', os: 'Android 15 / 16', gpu: 'VirtIO-GPU / gfxstream', tier: 'AVF (pKVM)', status: 'Supported' },
+  { model: 'Snapdragon 8 Gen 1 / 2 / 3 / Elite', soc: 'Adreno 7xx / 8xx', os: 'Android 15 / 16', gpu: 'Turnip KGSL + Zink', tier: 'Userspace / Root NS', status: 'Recommended' },
+  { model: 'MediaTek Dimensity 9200 / 9300 / 9400', soc: 'Immortalis-G7xx', os: 'Android 15 / 16', gpu: 'Software / Zink', tier: 'Userspace / Root NS', status: 'Supported' },
+];
+---
+<BaseLayout title="机型兼容 · Kestrel Devices" currentPath="/devices">
+  <section class="section" style="border-top: none; padding-top: 56px;">
+    <div class="container">
+      <div class="section-label">COMPATIBILITY MATRIX</div>
+      <h1 class="section-title">
+        <span data-i18n="zh">机型兼容与三层自适应引擎</span>
+        <span data-i18n="en">Device Compatibility &amp; Adaptive Runtime</span>
+      </h1>
+      <p class="section-desc" data-i18n="zh">
+        Kestrel 开机自动检测本机内核、pKVM、Adreno Turnip 与 16KB 内存页状态，按设备能力自动匹配最佳运行模式。
+      </p>
+      <p class="section-desc" data-i18n="en">
+        Kestrel automatically probes pKVM, Adreno Turnip, and 16KB page alignment at startup to pick the fastest safe backend.
+      </p>
+
+      <div class="table-wrap">
+        <table class="dev-table">
+          <thead>
+            <tr>
+              <th><span data-i18n="zh">设备 / 平台</span><span data-i18n="en">Device / Platform</span></th>
+              <th>SoC / GPU</th>
+              <th>Android</th>
+              <th><span data-i18n="zh">图形加速</span><span data-i18n="en">Graphics</span></th>
+              <th><span data-i18n="zh">运行模式</span><span data-i18n="en">Engine</span></th>
+              <th><span data-i18n="zh">状态</span><span data-i18n="en">Status</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {devices.map((d) => (
+              <tr>
+                <td style="color: var(--text); font-weight: 500;">{d.model}</td>
+                <td>{d.soc}</td>
+                <td>{d.os}</td>
+                <td><code>{d.gpu}</code></td>
+                <td>{d.tier}</td>
+                <td><span class="mono-tag" style="color: var(--mint);">{d.status}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style>
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--surface);
+  }
+  .dev-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+    text-align: left;
+  }
+  .dev-table th, .dev-table td {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .dev-table th {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    background: #06080B;
+  }
+  .dev-table tr:last-child td {
+    border-bottom: none;
+  }
+  .dev-table code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #D4DCE8;
+  }
+</style>

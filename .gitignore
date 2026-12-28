@@ -18,6 +18,11 @@ android/app/src/main/assets/*.tgz
 *.tar.gz
 *.tgz
 
+# Website (Astro) build outputs
+website/node_modules/
+website/dist/
+website/.astro/
+
 # Local temporary scratch
 scratch/
 *.log

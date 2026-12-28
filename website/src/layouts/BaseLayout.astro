@@ -1,0 +1,134 @@
+---
+import '../styles/global.css';
+
+interface Props {
+  title: string;
+  description?: string;
+  currentPath?: string;
+}
+
+const {
+  title,
+  description = 'Kestrel — Run full Debian 13 + KDE Plasma 6 Wayland natively on Android 15/16+.',
+  currentPath = '/',
+} = Astro.props;
+---
+<!doctype html>
+<html lang="zh-CN" data-lang="zh">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#000000" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script is:inline>
+      try {
+        const saved = localStorage.getItem('kestrel-lang');
+        if (saved === 'en' || saved === 'zh') {
+          document.documentElement.setAttribute('data-lang', saved);
+        }
+      } catch {}
+    </script>
+  </head>
+  <body>
+    <header class="nav">
+      <div class="container nav-inner">
+        <a href="/" class="nav-brand">
+          <svg width="24" height="24" viewBox="0 0 108 108" fill="none" aria-hidden="true">
+            <rect x="4" y="4" width="100" height="100" rx="22" fill="#07080B" stroke="#282C35" stroke-width="2" />
+            <path d="M25.6 26.9 L38.0 37.3 L38.0 74.9 L25.6 83.0 Z" fill="#F4F6FA" />
+            <path d="M40.9 51.7 L72.5 31.2 L70.3 40.8 L49.2 57.4 L75.7 42.3 L70.6 53.8 L40.9 73.1 Z" fill="#F4F6FA" />
+            <path d="M59.2 64.5 L82.1 83.0 L71.5 83.0 L57.4 72.7 L66.6 83.0 L57.5 83.0 L45.9 73.1 Z" fill="#F4F6FA" />
+            <path d="M82.4 25.0 L78.7 34.4 L73.8 37.4 L76.4 28.7 Z" fill="#FF4E2A" />
+          </svg>
+          <span>KESTREL</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary">
+          <a href="/" class={currentPath === '/' ? 'active' : ''}>
+            <span data-i18n="zh">概览</span>
+            <span data-i18n="en">Overview</span>
+          </a>
+          <a href="/docs" class={currentPath === '/docs' ? 'active' : ''}>
+            <span data-i18n="zh">文档</span>
+            <span data-i18n="en">Docs</span>
+          </a>
+          <a href="/devices" class={currentPath === '/devices' ? 'active' : ''}>
+            <span data-i18n="zh">机型兼容</span>
+            <span data-i18n="en">Devices</span>
+          </a>
+        </nav>
+
+        <div class="nav-actions">
+          <button id="lang-toggle" class="lang-btn" type="button" aria-label="Switch language">
+            <span data-i18n="zh">EN</span>
+            <span data-i18n="en">中文</span>
+          </button>
+          <a
+            href="https://github.com/kestrel-linux/kestrel"
+            target="_blank"
+            rel="noreferrer"
+            class="lang-btn"
+          >
+            GitHub
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <slot />
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-grid">
+        <div>
+          <div class="nav-brand" style="margin-bottom: 14px;">
+            <svg width="20" height="20" viewBox="0 0 108 108" fill="none" aria-hidden="true">
+              <path d="M25.6 26.9 L38.0 37.3 L38.0 74.9 L25.6 83.0 Z" fill="#F4F6FA" />
+              <path d="M40.9 51.7 L72.5 31.2 L70.3 40.8 L49.2 57.4 L75.7 42.3 L70.6 53.8 L40.9 73.1 Z" fill="#F4F6FA" />
+              <path d="M59.2 64.5 L82.1 83.0 L71.5 83.0 L57.4 72.7 L66.6 83.0 L57.5 83.0 L45.9 73.1 Z" fill="#F4F6FA" />
+              <path d="M82.4 25.0 L78.7 34.4 L73.8 37.4 L76.4 28.7 Z" fill="#FF4E2A" />
+            </svg>
+            <span>Kestrel · GPLv3</span>
+          </div>
+          <p class="footer-tribute" data-i18n="zh">
+            Kestrel 以 GNU GPLv3 协议完全开源，零遥测、零广告。致敬并基于以下伟大开源项目：
+            Debian GNU/Linux、KDE Plasma 6、Mesa 3D (Turnip / Zink)、Chromium、PRoot、PulseAudio、Rust 与 Jetpack Compose。
+          </p>
+          <p class="footer-tribute" data-i18n="en">
+            Kestrel is 100% open source under GNU GPLv3 with zero telemetry. Proudly built upon and in tribute to
+            Debian GNU/Linux, KDE Plasma 6, Mesa 3D (Turnip / Zink), Chromium, PRoot, PulseAudio, Rust, and Jetpack Compose.
+          </p>
+        </div>
+
+        <div class="footer-links">
+          <a href="/docs">
+            <span data-i18n="zh">快速上手</span>
+            <span data-i18n="en">Quickstart</span>
+          </a>
+          <a href="/devices">
+            <span data-i18n="zh">机型兼容表</span>
+            <span data-i18n="en">Compatibility</span>
+          </a>
+          <a href="https://github.com/kestrel-linux/kestrel/releases" target="_blank" rel="noreferrer">
+            Releases
+          </a>
+          <a href="https://github.com/kestrel-linux/kestrel/issues" target="_blank" rel="noreferrer">
+            Issues
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <script is:inline>
+      const btn = document.getElementById('lang-toggle');
+      btn?.addEventListener('click', () => {
+        const next = document.documentElement.getAttribute('data-lang') === 'zh' ? 'en' : 'zh';
+        document.documentElement.setAttribute('data-lang', next);
+        try { localStorage.setItem('kestrel-lang', next); } catch {}
+      });
+    </script>
+  </body>
+</html>

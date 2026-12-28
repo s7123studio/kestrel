@@ -1,0 +1,67 @@
+---
+/**
+ * Clean Engineering Vector Diagram: Zero-VNC ARM64 NEON Shared-Memory Frame Pipeline.
+ */
+---
+<div class="pipe-box">
+  <svg viewBox="0 0 960 170" fill="none" xmlns="http://www.w3.org/2000/svg" class="pipe-svg" role="img" aria-label="ARM64 NEON Zero-VNC Pipeline">
+    <!-- Connecting rails -->
+    <line x1="210" y1="84" x2="268" y2="84" stroke="#252C3A" stroke-width="1.5" />
+    <line x1="454" y1="84" x2="512" y2="84" stroke="#252C3A" stroke-width="1.5" />
+    <line x1="698" y1="84" x2="756" y2="84" stroke="#252C3A" stroke-width="1.5" />
+
+    <!-- Animated frame-transfer pulses -->
+    <line x1="210" y1="84" x2="268" y2="84" stroke="#FF4E2A" stroke-width="2" stroke-linecap="round" class="pp-tick" />
+    <line x1="454" y1="84" x2="512" y2="84" stroke="#FF4E2A" stroke-width="2" stroke-linecap="round" class="pp-tick" style="animation-delay:0.35s;" />
+    <line x1="698" y1="84" x2="756" y2="84" stroke="#2EE59D" stroke-width="2" stroke-linecap="round" class="pp-tick" style="animation-delay:0.7s;" />
+
+    <!-- Stage 1 -->
+    <rect x="24" y="34" width="186" height="100" rx="14" fill="#0B0E14" stroke="#232936" />
+    <text x="42" y="64" fill="#FF4E2A" font-family="ui-monospace, monospace" font-size="10.5">01 · COMPOSITOR</text>
+    <text x="42" y="88" fill="#F4F6FA" font-size="15" font-weight="600">KWin Wayland</text>
+    <text x="42" y="110" fill="#8C95A4" font-family="ui-monospace, monospace" font-size="11">Turnip Vulkan / Zink</text>
+
+    <!-- Stage 2 -->
+    <rect x="268" y="34" width="186" height="100" rx="14" fill="#0B0E14" stroke="#232936" />
+    <text x="286" y="64" fill="#8C95A4" font-family="ui-monospace, monospace" font-size="10.5">02 · ZERO-COPY</text>
+    <text x="286" y="88" fill="#F4F6FA" font-size="15" font-weight="600">SHM Framebuffer</text>
+    <text x="286" y="110" fill="#8C95A4" font-family="ui-monospace, monospace" font-size="11">No JPEG / No VNC</text>
+
+    <!-- Stage 3 -->
+    <rect x="512" y="34" width="186" height="100" rx="14" fill="#0B0E14" stroke="#FF4E2A" stroke-opacity="0.55" />
+    <text x="530" y="64" fill="#FF4E2A" font-family="ui-monospace, monospace" font-size="10.5">03 · RUST SIMD</text>
+    <text x="530" y="88" fill="#F4F6FA" font-size="15" font-weight="600">ARM64 NEON</text>
+    <text x="530" y="110" fill="#8C95A4" font-family="ui-monospace, monospace" font-size="11">vqtbl1q_u8 · 4px/cycle</text>
+
+    <!-- Stage 4 -->
+    <rect x="756" y="34" width="180" height="100" rx="14" fill="#0B0E14" stroke="#2EE59D" stroke-opacity="0.45" />
+    <text x="774" y="64" fill="#2EE59D" font-family="ui-monospace, monospace" font-size="10.5">04 · DISPLAY</text>
+    <text x="774" y="88" fill="#F4F6FA" font-size="15" font-weight="600">ANativeWindow</text>
+    <text x="774" y="110" fill="#8C95A4" font-family="ui-monospace, monospace" font-size="11">60Hz Pacing · Idle 0%</text>
+  </svg>
+</div>
+
+<style>
+  .pipe-box {
+    background: #05070A;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 16px 20px;
+  }
+  .pipe-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .pp-tick {
+    stroke-dasharray: 14 70;
+    stroke-dashoffset: 14;
+    animation: ppMove 1.6s linear infinite;
+  }
+  @keyframes ppMove {
+    0%   { stroke-dashoffset: 14; opacity: 0; }
+    20%  { opacity: 1; }
+    85%  { opacity: 1; }
+    100% { stroke-dashoffset: -64; opacity: 0; }
+  }
+</style>

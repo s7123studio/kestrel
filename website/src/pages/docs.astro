@@ -1,0 +1,71 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+<BaseLayout title="文档 · Kestrel Docs" currentPath="/docs">
+  <section class="section" style="border-top: none; padding-top: 56px;">
+    <div class="container">
+      <div class="section-label">DOCUMENTATION</div>
+      <h1 class="section-title">
+        <span data-i18n="zh">快速上手与开发文档</span>
+        <span data-i18n="en">Quickstart &amp; Developer Docs</span>
+      </h1>
+      <p class="section-desc" data-i18n="zh">
+        涵盖无线调试配对、`kctl` 宿主机反控工具、国内源加速与本地从源码编译 Kestrel。
+      </p>
+      <p class="section-desc" data-i18n="en">
+        Everything you need for Wireless ADB pairing, the kctl host-control CLI, and building Kestrel from source.
+      </p>
+
+      <div class="grid-2" style="margin-bottom: 32px;">
+        <div class="card">
+          <div class="mono-tag" style="margin-bottom: 10px;">kctl CLI</div>
+          <h3>
+            <span data-i18n="zh">宿主机联动命令行工具</span>
+            <span data-i18n="en">Host Integration CLI</span>
+          </h3>
+          <pre class="code" style="margin-top: 12px;"><code>kctl ping                  # 检查守护进程延迟
+kctl status                # 查看 CPU 频率 / 内存 / 温控
+kctl battery               # 查看手机真实电量与温度
+kctl brightness 75         # 实时调节手机桌面亮度至 75%
+kctl open ./report.pdf     # 调用安卓 App 打开 Linux 文件
+kctl share ./build.apk     # 调起系统分享面板分享文件
+kctl notify "编译完成" "耗时 42s"
+kctl wake on               # 开启防休眠锁用于长编译</code></pre>
+        </div>
+
+        <div class="card">
+          <div class="mono-tag" style="margin-bottom: 10px;">BUILD FROM SOURCE</div>
+          <h3>
+            <span data-i18n="zh">本地编译与 16KB 对齐校验</span>
+            <span data-i18n="en">Local Build &amp; 16KB Verification</span>
+          </h3>
+          <pre class="code" style="margin-top: 12px;"><code># 1. 运行 Rust 工作区单元测试
+cargo test --manifest-path rust/Cargo.toml --workspace
+
+# 2. 校验全部 ARM64 原生库 16KB 内存页对齐
+python3 scripts/verify_16kb_alignment.py \
+  android/app/src/main/jniLibs/arm64-v8a
+
+# 3. 编译 Android Debug APK
+cd android &amp;&amp; ./gradlew :app:assembleDebug</code></pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="mono-tag" style="margin-bottom: 10px;">OS IMAGE</div>
+        <h3>
+          <span data-i18n="zh">自建可复现 Debian 13 (ARM64) 镜像</span>
+          <span data-i18n="en">Build Reproducible Debian 13 ARM64 Image</span>
+        </h3>
+        <p style="margin-bottom: 12px;" data-i18n="zh">
+          在任意 Linux 主机或 WSL2 环境下运行官方脚本，即可产出完整可复现的 Debian 13 + KDE Plasma 6 根文件系统镜像与 SHA-256 校验清单：
+        </p>
+        <p style="margin-bottom: 12px;" data-i18n="en">
+          Run the official mmdebstrap script on any Linux host or WSL2 to build a reproducible Debian 13 + KDE Plasma 6 rootfs archive:
+        </p>
+        <pre class="code"><code>sudo KESTREL_IMAGE_VARIANT=full KESTREL_IMAGE_VERSION=1.0.0 \
+  os-image/scripts/build_debian13_plasma6.sh</code></pre>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

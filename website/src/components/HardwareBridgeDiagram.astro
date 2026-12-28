@@ -1,0 +1,181 @@
+---
+/**
+ * Interactive Swiss Architectural SVG: Android 15/16 Host <-> Linux Native Subsystems Bridge.
+ * Click any channel to inspect the exact D-Bus / sysfs / UDP transport contract.
+ */
+---
+<div class="bridge-box">
+  <svg
+    class="bridge-svg"
+    viewBox="0 0 960 364"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    role="img"
+    aria-label="Android to Linux Hardware Bridge Architecture"
+  >
+    <!-- Column Headers -->
+    <text x="32" y="34" fill="#656E7F" font-family="ui-monospace, monospace" font-size="11" letter-spacing="2">ANDROID 15/16 HOST</text>
+    <text x="480" y="34" text-anchor="middle" fill="#FF4E2A" font-family="ui-monospace, monospace" font-size="11" letter-spacing="2">KESTREL HARDWARE BRIDGE</text>
+    <text x="928" y="34" text-anchor="end" fill="#656E7F" font-family="ui-monospace, monospace" font-size="11" letter-spacing="2">LINUX / KDE PLASMA 6 NATIVE</text>
+
+    <!-- Central Bridge Bus Spine -->
+    <rect x="412" y="54" width="136" height="284" rx="14" fill="#0B0E14" stroke="#282E3B" stroke-width="1" />
+    <line x1="480" y1="68" x2="480" y2="324" stroke="#1A1F2B" stroke-width="1" stroke-dasharray="3 4" />
+    <text x="480" y="192" text-anchor="middle" fill="#F4F6FA" font-family="ui-monospace, monospace" font-size="11.5" font-weight="600">SYSFS + D-BUS</text>
+    <text x="480" y="210" text-anchor="middle" fill="#6E788A" font-family="ui-monospace, monospace" font-size="10">UDP 47294</text>
+
+    <!-- 5 Orthogonal Hardware Channels -->
+    {[
+      { id: 'bat', y: 82, left: 'BatteryManager', right: 'UPower + BAT0', delay: '0s' },
+      { id: 'pwr', y: 138, left: 'Power Mode (3-Detent)', right: 'UPower.PowerProfiles', delay: '0.4s' },
+      { id: 'net', y: 194, left: 'ConnectivityManager', right: 'NetworkManager', delay: '0.8s' },
+      { id: 'bri', y: 250, left: 'Window Brightness', right: 'kde.ScreenBrightness', delay: '1.2s' },
+      { id: 'fs',  y: 306, left: 'SAF Storage / AAudio', right: 'Dolphin + PulseAudio', delay: '1.6s' },
+    ].map((ch) => (
+      <g class="br-channel" data-ch={ch.id} style="cursor:pointer;">
+        <!-- Orthogonal trace lines -->
+        <line x1="238" y1={ch.y} x2="412" y2={ch.y} stroke="#232936" stroke-width="1.2" class="br-line" />
+        <line x1="548" y1={ch.y} x2="722" y2={ch.y} stroke="#232936" stroke-width="1.2" class="br-line" />
+
+        <!-- Animated crisp signal packet -->
+        <line
+          x1="238" y1={ch.y} x2="412" y2={ch.y}
+          stroke="#FF4E2A" stroke-width="1.8" stroke-linecap="round"
+          class="br-pulse-l"
+          style={`animation-delay: ${ch.delay};`}
+        />
+        <line
+          x1="548" y1={ch.y} x2="722" y2={ch.y}
+          stroke="#2EE59D" stroke-width="1.8" stroke-linecap="round"
+          class="br-pulse-r"
+          style={`animation-delay: ${ch.delay};`}
+        />
+
+        <!-- Left Android Node -->
+        <rect x="32" y={ch.y - 20} width="206" height="40" rx="10" fill="#0B0E14" stroke="#222834" class="br-node" />
+        <circle cx="50" cy={ch.y} r="3" fill="#FF4E2A" />
+        <text x="64" y={ch.y + 4} fill="#E6EAF2" font-family="ui-monospace, monospace" font-size="12">{ch.left}</text>
+
+        <!-- Right Linux/KDE Node -->
+        <rect x="722" y={ch.y - 20} width="206" height="40" rx="10" fill="#0B0E14" stroke="#222834" class="br-node" />
+        <circle cx="740" cy={ch.y} r="3" fill="#2EE59D" />
+        <text x="754" y={ch.y + 4} fill="#E6EAF2" font-family="ui-monospace, monospace" font-size="12">{ch.right}</text>
+      </g>
+    ))}
+  </svg>
+
+  <div class="bridge-inspector" id="bridge-inspector">
+    <span class="mono-tag" id="br-tag">UPower + /sys/class/power_supply/BAT0</span>
+    <span id="br-detail" class="br-detail-text">
+      <span data-i18n="zh">点击上方任意硬件通道，查看 Android 与 Linux 原生接口的映射细节。</span>
+      <span data-i18n="en">Click any channel above to inspect its exact Android-to-Linux native bridge contract.</span>
+    </span>
+  </div>
+</div>
+
+<style>
+  .bridge-box {
+    background: #05070A;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 20px;
+  }
+
+  .bridge-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .br-channel:hover .br-node {
+    stroke: #465066;
+    fill: #11151E;
+  }
+
+  .br-channel.active .br-node {
+    stroke: var(--accent);
+    fill: #131722;
+  }
+
+  .br-pulse-l {
+    stroke-dasharray: 22 180;
+    stroke-dashoffset: 22;
+    animation: pulseSlide 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  .br-pulse-r {
+    stroke-dasharray: 22 180;
+    stroke-dashoffset: 22;
+    animation: pulseSlide 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  @keyframes pulseSlide {
+    0%   { stroke-dashoffset: 22; opacity: 0; }
+    15%  { opacity: 1; }
+    85%  { opacity: 1; }
+    100% { stroke-dashoffset: -176; opacity: 0; }
+  }
+
+  .bridge-inspector {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+
+  .br-detail-text {
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+</style>
+
+<script is:inline>
+  const infoMap = {
+    bat: {
+      tag: 'org.freedesktop.UPower · /sys/class/power_supply/BAT0',
+      zh: 'Android 真实电量、充电状态与温度直通 Linux sysfs 与 UPower，KDE 任务栏原生显示电池与充电图标，fastfetch / btop 均可直接读取。',
+      en: 'Real Android battery level, charging state, and temperature mapped into Linux sysfs & UPower for the native KDE battery applet and CLI tools.'
+    },
+    pwr: {
+      tag: 'org.freedesktop.UPower.PowerProfiles ↔ App 3-Detent',
+      zh: 'KDE 电池弹窗中的「省电 / 均衡 / 性能」滑块与 Kestrel App 首页档位双向实时同步。',
+      en: 'Two-way live sync between KDE Plasma Power Profile slider (Power Saver / Balanced / Performance) and Kestrel App modes.'
+    },
+    net: {
+      tag: 'org.freedesktop.NetworkManager · Devices/1 + ActiveConnection/1',
+      zh: '将手机 Wi-Fi / 5G 在线状态映射为完整 NetworkManager D-Bus 对象，任务栏原生显示已连接状态。',
+      en: 'Maps Android Wi-Fi / 5G connectivity into full NetworkManager D-Bus Device & ActiveConnection objects for plasma-nm.'
+    },
+    bri: {
+      tag: 'org.kde.ScreenBrightness · /org/kde/ScreenBrightness/display0',
+      zh: '在 KDE 任务栏拖动原生亮度滑块或运行 kctl brightness，实时调节手机桌面窗口屏幕亮度。',
+      en: 'Dragging the native KDE Brightness slider or calling kctl brightness adjusts the Android display brightness in real time.'
+    },
+    fs: {
+      tag: '/mnt/android/* + PulseAudio TCP 47293 -> AAudio',
+      zh: '手机 Download / Documents / Pictures 零拷贝直挂并注入 Dolphin 书签；PulseAudio 10ms 低延迟流对接 Android AudioFocus。',
+      en: 'Zero-copy mount of Android Download / Documents / Pictures into Dolphin bookmarks, plus 10ms PulseAudio stream with AudioFocus.'
+    }
+  };
+
+  const channels = document.querySelectorAll('.br-channel');
+  const tagEl = document.getElementById('br-tag');
+  const detailEl = document.getElementById('br-detail');
+
+  channels.forEach((el) => {
+    el.addEventListener('click', () => {
+      const id = el.getAttribute('data-ch');
+      const data = id ? infoMap[id] : null;
+      if (!data) return;
+      channels.forEach((c) => c.classList.remove('active'));
+      el.classList.add('active');
+      if (tagEl) tagEl.textContent = data.tag;
+      if (detailEl) {
+        detailEl.innerHTML = `<span data-i18n="zh">${data.zh}</span><span data-i18n="en">${data.en}</span>`;
+      }
+    });
+  });
+</script>

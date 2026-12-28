@@ -1,0 +1,64 @@
+---
+/**
+ * Real-Device Machined Titanium Landscape Showcase using an actual live phone capture
+ * (Snapdragon 8 Gen 2 · Android 16 · KDE Plasma 6.3 Wayland · Turnip Adreno 740 · Native Battery & Wi-Fi).
+ */
+---
+<div class="device-wrap">
+  <div class="device-bezel">
+    <div class="device-screen">
+      <img
+        src="/images/desktop-live.png"
+        alt="Kestrel live on Android 16: Debian 13 + KDE Plasma 6 Wayland, Turnip Adreno 740, native Wi-Fi & charging battery"
+        loading="eager"
+      />
+    </div>
+  </div>
+  <div class="device-caption">
+    <span class="mono-tag">vivo V2254A · Android 16 (SDK 36)</span>
+    <span class="mono-tag">Turnip Adreno 740 · Vulkan 1.4</span>
+    <span class="mono-tag">KDE Plasma 6.3.6 Wayland</span>
+    <span class="mono-tag" style="color: var(--mint);">
+      <span data-i18n="zh">实机截屏 · 非概念图</span>
+      <span data-i18n="en">Real Device Capture</span>
+    </span>
+  </div>
+</div>
+
+<style>
+  .device-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .device-bezel {
+    width: 100%;
+    max-width: 960px;
+    padding: 12px;
+    border-radius: 34px;
+    background: linear-gradient(155deg, #2B313F 0%, #12151C 48%, #222834 100%);
+    box-shadow: 0 32px 90px rgba(0, 0, 0, 0.78), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+
+  .device-screen {
+    border-radius: 23px;
+    overflow: hidden;
+    background: #050608;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  .device-screen img {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .device-caption {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+  }
+</style>
