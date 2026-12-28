@@ -1,0 +1,451 @@
+---
+/**
+ * Flagship Asymmetric Bento Matrix:
+ * - Row 1: Interactive `kctl` Live Terminal Playground (7 cols) + Interactive POSIX Smart Freeze Simulator (5 cols)
+ * - Row 2: 4 Precision Feature Cards with bespoke animated SVG micro-illustrations
+ */
+---
+<div class="bento-grid">
+  <!-- Hero Bento Card 1: Interactive kctl Live Terminal -->
+  <div class="card bento-span-7 reveal">
+    <div class="bento-head">
+      <div>
+        <div class="mono-tag" style="margin-bottom: 10px; color: var(--mint);">INTERACTIVE CLI · kctl</div>
+        <h3>
+          <span data-i18n="zh">在 Linux 终端里直接反控 Android 宿主机</span>
+          <span data-i18n="en">Control Android Host Directly from Debian</span>
+        </h3>
+      </div>
+      <div class="kctl-chips" id="kctl-chips">
+        <button type="button" class="kctl-chip active" data-cmd="status">kctl status</button>
+        <button type="button" class="kctl-chip" data-cmd="battery">kctl battery</button>
+        <button type="button" class="kctl-chip" data-cmd="brightness">kctl brightness 85</button>
+        <button type="button" class="kctl-chip" data-cmd="open">kctl open report.pdf</button>
+      </div>
+    </div>
+
+    <div class="term-window">
+      <div class="term-bar">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <span class="term-title">kestrel@debian:~ — bash</span>
+      </div>
+      <pre class="term-body" id="kctl-output"><code><span class="t-prompt">kestrel@debian:~#</span> kctl status
+Kestrel Hostd 1.0.0 · RTT 1.4ms · Tier: Userspace + Turnip HW
+Memory:  7.12 / 12.00 GiB (Swap 4.82 / 12.00 GiB)
+GPU:     Turnip Adreno (TM) 740 · Vulkan 1.4.368 · Zink GL 4.6
+Thermal: soc-thermal 36.2°C · Wakelocks: 0</code></pre>
+    </div>
+  </div>
+
+  <!-- Hero Bento Card 2: Interactive POSIX Smart Freeze Simulator -->
+  <div class="card bento-span-5 reveal" id="freeze-card">
+    <div class="freeze-top">
+      <div>
+        <div class="mono-tag" id="freeze-badge" style="margin-bottom: 10px; color: var(--mint);">ACTIVE · SIGCONT</div>
+        <h3>
+          <span data-i18n="zh">真 POSIX 后台热冻结</span>
+          <span data-i18n="en">True POSIX Smart Freeze</span>
+        </h3>
+      </div>
+      <button type="button" class="freeze-toggle" id="freeze-btn">
+        <span data-i18n="zh" id="freeze-btn-zh">点击模拟冻结</span>
+        <span data-i18n="en" id="freeze-btn-en">Simulate Freeze</span>
+      </button>
+    </div>
+
+    <p style="margin-bottom: 18px;" data-i18n="zh">
+      切后台或息屏时向容器进程树发送 <code>SIGSTOP</code> 彻底冻结 CPU 调度，后台耗电趋近于零；切回桌面瞬间 <code>SIGCONT</code> 无损恢复全部窗口。
+    </p>
+    <p style="margin-bottom: 18px;" data-i18n="en">
+      Sends real POSIX <code>SIGSTOP</code> to suspend the container process tree in background for ~0% idle drain, resuming all KDE windows instantly via <code>SIGCONT</code>.
+    </p>
+
+    <div class="freeze-meter">
+      <div class="freeze-stat">
+        <span class="f-label">CPU LOAD</span>
+        <span class="f-val" id="freeze-cpu">34.2%</span>
+      </div>
+      <div class="freeze-stat">
+        <span class="f-label">WAKE LATENCY</span>
+        <span class="f-val" id="freeze-wake" style="color: var(--mint);">&lt; 50ms</span>
+      </div>
+    </div>
+
+    <!-- 8-Core Silicon Equalizer SVG -->
+    <svg viewBox="0 0 320 74" fill="none" class="eq-svg" id="freeze-eq" aria-hidden="true">
+      {[
+        { x: 12,  h: 26, c: '#9CA5B5' },
+        { x: 50,  h: 32, c: '#9CA5B5' },
+        { x: 88,  h: 28, c: '#9CA5B5' },
+        { x: 126, h: 46, c: '#F4F6FA' },
+        { x: 164, h: 42, c: '#F4F6FA' },
+        { x: 202, h: 48, c: '#F4F6FA' },
+        { x: 240, h: 40, c: '#F4F6FA' },
+        { x: 278, h: 58, c: '#FF4E2A' },
+      ].map((b, i) => (
+        <g>
+          <rect x={b.x} y="6" width="26" height="58" rx="4" fill="#0D1119" stroke="#1E2430" stroke-width="0.8" />
+          <rect
+            class="eq-bar"
+            data-h={b.h}
+            x={b.x + 3}
+            y={64 - b.h}
+            width="20"
+            height={b.h}
+            rx="2.5"
+            fill={b.c}
+            style={`animation-delay:${i * 0.12}s;`}
+          />
+        </g>
+      ))}
+    </svg>
+  </div>
+
+  <!-- Row 2: 4 Precision Feature Cards with Bespoke Animated SVG Micro-Illustrations -->
+  <div class="card bento-span-3 reveal">
+    <svg viewBox="0 0 220 92" fill="none" class="mini-svg" aria-hidden="true">
+      <!-- 3-finger window switcher gesture -->
+      <rect x="22" y="18" width="76" height="48" rx="7" fill="#0F131C" stroke="#283040" />
+      <rect x="116" y="18" width="76" height="48" rx="7" fill="#131824" stroke="#FF4E2A" stroke-opacity="0.7" class="svg-slide-win" />
+      <circle cx="88" cy="78" r="3.5" fill="#F4F6FA" class="svg-finger" />
+      <circle cx="102" cy="78" r="3.5" fill="#F4F6FA" class="svg-finger" />
+      <circle cx="116" cy="78" r="3.5" fill="#FF4E2A" class="svg-finger" />
+    </svg>
+    <h3>
+      <span data-i18n="zh">全手势触屏引擎</span>
+      <span data-i18n="en">Multi-Touch Gesture Engine</span>
+    </h3>
+    <p data-i18n="zh">双指无抖动缩放、四向惯性滚动、智能双击吸附、三指切窗与总览，接蓝牙鼠标自动隐藏双光标。</p>
+    <p data-i18n="en">Jitter-free pinch zoom, 4-way inertial scroll, smart double-tap snap, and 3-finger Alt+Tab / Overview.</p>
+  </div>
+
+  <div class="card bento-span-3 reveal">
+    <svg viewBox="0 0 220 92" fill="none" class="mini-svg" aria-hidden="true">
+      <!-- Isometric 3-layer snapshot stack -->
+      <polygon points="110,64 166,46 110,28 54,46" fill="#0F131C" stroke="#2C3546" />
+      <polygon points="110,50 166,32 110,14 54,32" fill="#131824" stroke="#2EE59D" stroke-opacity="0.75" class="svg-layer-mid" />
+      <polygon points="110,78 166,60 110,42 54,60" fill="#0A0D14" stroke="#FF4E2A" stroke-opacity="0.8" />
+    </svg>
+    <h3>
+      <span data-i18n="zh">独立 /home 与秒级快照</span>
+      <span data-i18n="en">Isolated /home Snapshots</span>
+    </h3>
+    <p data-i18n="zh">系统层与用户数据彻底解耦，折腾坏环境一键恢复出厂 Debian 且 /home 个人文件完好无损。</p>
+    <p data-i18n="en">System rootfs and /home live on separate layers — rollback broken packages anytime without losing data.</p>
+  </div>
+
+  <div class="card bento-span-3 reveal">
+    <svg viewBox="0 0 220 92" fill="none" class="mini-svg" aria-hidden="true">
+      <!-- Phone + USB-C + 4K External Display -->
+      <rect x="20" y="34" width="34" height="44" rx="6" fill="#0E121B" stroke="#30384A" />
+      <path d="M54 56 L92 56" stroke="#283040" stroke-width="1.6" />
+      <path d="M54 56 L92 56" stroke="#FF4E2A" stroke-width="2" stroke-linecap="round" class="svg-usbc-pulse" />
+      <rect x="92" y="16" width="106" height="62" rx="7" fill="#0E121B" stroke="#2EE59D" stroke-opacity="0.6" />
+      <line x1="132" y1="84" x2="158" y2="84" stroke="#30384A" stroke-width="2" stroke-linecap="round" />
+    </svg>
+    <h3>
+      <span data-i18n="zh">外接 4K 桌面模式</span>
+      <span data-i18n="en">External 4K Desktop Mode</span>
+    </h3>
+    <p data-i18n="zh">插上 Type-C 扩展坞直出 4K 外接屏，手机屏幕自动变为高刷玻璃触控板与快捷键副屏。</p>
+    <p data-i18n="en">Plug in USB-C to drive an external 4K monitor while your phone becomes a high-refresh glass trackpad.</p>
+  </div>
+
+  <div class="card bento-span-3 reveal">
+    <svg viewBox="0 0 220 92" fill="none" class="mini-svg" aria-hidden="true">
+      <!-- Zero-Leave Notification Direct-Reply Pairing -->
+      <rect x="34" y="14" width="152" height="64" rx="10" fill="#0E121B" stroke="#2B3344" />
+      <rect x="48" y="26" width="84" height="7" rx="3.5" fill="#283040" />
+      <rect x="48" y="42" width="124" height="22" rx="6" fill="#080A0F" stroke="#FF4E2A" stroke-opacity="0.7" />
+      <text x="110" y="57" text-anchor="middle" fill="#F4F6FA" font-family="ui-monospace, monospace" font-size="11" letter-spacing="4">482910</text>
+    </svg>
+    <h3>
+      <span data-i18n="zh">通知栏免切页无线配对</span>
+      <span data-i18n="en">Zero-Leave Wireless ADB</span>
+    </h3>
+    <p data-i18n="zh">无需离开系统设置页面，直接在通知栏输入 6 位配对码完成真 <code>adb pair</code> 握手，兼容 Shizuku。</p>
+    <p data-i18n="en">Enter the 6-digit Wireless Debugging code right from the notification shade — works alongside Shizuku.</p>
+  </div>
+</div>
+
+<style>
+  .bento-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .bento-span-7 { grid-column: span 7; }
+  .bento-span-5 { grid-column: span 5; }
+  .bento-span-3 { grid-column: span 3; }
+
+  .bento-head {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+
+  .kctl-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .kctl-chip {
+    appearance: none;
+    background: #10141D;
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 5px 10px;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+  }
+  .kctl-chip:hover {
+    color: var(--text);
+    border-color: var(--border-strong);
+  }
+  .kctl-chip.active {
+    color: #050608;
+    background: var(--text);
+    border-color: var(--text);
+    font-weight: 600;
+  }
+
+  .term-window {
+    background: #040508;
+    border: 1px solid #1E2430;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .term-bar {
+    height: 32px;
+    padding: 0 12px;
+    background: #0B0E14;
+    border-bottom: 1px solid #181D27;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .dot.r { background: #3A2224; }
+  .dot.y { background: #3A3322; }
+  .dot.g { background: #1E3A2B; }
+  .term-title {
+    margin-left: 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .term-body {
+    margin: 0;
+    padding: 16px;
+    min-height: 152px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    line-height: 1.72;
+    color: #D9E1EE;
+    overflow-x: auto;
+  }
+  :global(.t-prompt) {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  :global(.t-ok) {
+    color: var(--mint);
+  }
+
+  .freeze-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .freeze-toggle {
+    appearance: none;
+    background: var(--accent-soft);
+    color: var(--accent);
+    border: 1px solid rgba(255, 78, 42, 0.38);
+    border-radius: 8px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  }
+  .freeze-toggle:hover {
+    background: rgba(255, 78, 42, 0.22);
+  }
+  .card.is-frozen {
+    border-color: rgba(96, 165, 250, 0.55);
+  }
+  .card.is-frozen .freeze-toggle {
+    background: rgba(96, 165, 250, 0.16);
+    color: var(--ice);
+    border-color: rgba(96, 165, 250, 0.45);
+  }
+
+  .freeze-meter {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  .freeze-stat {
+    background: #06080C;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .f-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 0.08em;
+  }
+  .f-val {
+    font-family: var(--font-mono);
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .eq-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .eq-bar {
+    transform-origin: bottom;
+    transform-box: fill-box;
+    animation: eqPulse 1.8s ease-in-out infinite;
+    transition: fill 0.3s ease, transform 0.3s ease;
+  }
+  .card.is-frozen .eq-bar {
+    animation: none;
+    transform: scaleY(0.08);
+    fill: var(--ice);
+  }
+  @keyframes eqPulse {
+    0%, 100% { transform: scaleY(0.72); }
+    50%      { transform: scaleY(1); }
+  }
+
+  .mini-svg {
+    width: 100%;
+    height: 92px;
+    display: block;
+    margin-bottom: 16px;
+    background: #05070B;
+    border: 1px solid #171C26;
+    border-radius: 12px;
+  }
+  .svg-slide-win {
+    animation: winSlide 3.2s cubic-bezier(0.19, 1, 0.22, 1) infinite;
+  }
+  .svg-finger {
+    animation: fingerSlide 3.2s cubic-bezier(0.19, 1, 0.22, 1) infinite;
+  }
+  .svg-layer-mid {
+    animation: layerLift 3.4s ease-in-out infinite;
+  }
+  .svg-usbc-pulse {
+    stroke-dasharray: 10 44;
+    stroke-dashoffset: 10;
+    animation: usbcFlow 1.5s linear infinite;
+  }
+  @keyframes winSlide {
+    0%, 20% { transform: translateX(0); }
+    55%, 75% { transform: translateX(-14px); }
+    100% { transform: translateX(0); }
+  }
+  @keyframes fingerSlide {
+    0%, 20% { transform: translateX(0); }
+    55%, 75% { transform: translateX(16px); }
+    100% { transform: translateX(0); }
+  }
+  @keyframes layerLift {
+    0%, 100% { transform: translateY(0); }
+    50%      { transform: translateY(-4px); }
+  }
+  @keyframes usbcFlow {
+    0%   { stroke-dashoffset: 10; }
+    100% { stroke-dashoffset: -44; }
+  }
+
+  @media (max-width: 980px) {
+    .bento-span-7, .bento-span-5 { grid-column: span 12; }
+    .bento-span-3 { grid-column: span 6; }
+  }
+  @media (max-width: 620px) {
+    .bento-span-3 { grid-column: span 12; }
+  }
+</style>
+
+<script is:inline>
+  const outputs = {
+    status: `<span class="t-prompt">kestrel@debian:~#</span> kctl status
+Kestrel Hostd 1.0.0 · RTT 1.4ms · Engine: Userspace + Turnip HW
+Memory:  7.12 / 12.00 GiB (Swap 4.82 / 12.00 GiB)
+GPU:     Turnip Adreno (TM) 740 · Vulkan 1.4.368 · Zink GL 4.6
+Thermal: soc-thermal 36.2°C · Wakelocks: 0`,
+    battery: `<span class="t-prompt">kestrel@debian:~#</span> kctl battery
+宿主机电池: 78% (充电中) · 温度 31.2°C · 时区 Asia/Shanghai
+<span class="t-ok">✓</span> /sys/class/power_supply/BAT0 -> synced
+<span class="t-ok">✓</span> org.freedesktop.UPower.PowerProfiles -> balanced`,
+    brightness: `<span class="t-prompt">kestrel@debian:~#</span> kctl brightness 85
+Kestrel 屏幕亮度: 85%
+<span class="t-ok">✓</span> UDP 127.0.0.1:47294 -> Android WindowManager updated
+<span class="t-ok">✓</span> org.kde.ScreenBrightness/display0 -> 85/100`,
+    open: `<span class="t-prompt">kestrel@debian:~#</span> kctl open ./report.pdf
+<span class="t-ok">✓</span> FileProvider URI granted (read-only)
+<span class="t-ok">✓</span> Android ACTION_VIEW chooser launched for report.pdf`,
+  };
+
+  const outEl = document.getElementById('kctl-output');
+  document.querySelectorAll('.kctl-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const cmd = btn.getAttribute('data-cmd');
+      if (!cmd || !outputs[cmd] || !outEl) return;
+      document.querySelectorAll('.kctl-chip').forEach((c) => c.classList.remove('active'));
+      btn.classList.add('active');
+      outEl.innerHTML = `<code>${outputs[cmd]}</code>`;
+    });
+  });
+
+  // Interactive Smart Freeze simulator
+  let frozen = false;
+  const freezeCard = document.getElementById('freeze-card');
+  const freezeBtn = document.getElementById('freeze-btn');
+  const freezeBadge = document.getElementById('freeze-badge');
+  const freezeCpu = document.getElementById('freeze-cpu');
+  const freezeZh = document.getElementById('freeze-btn-zh');
+  const freezeEn = document.getElementById('freeze-btn-en');
+
+  freezeBtn?.addEventListener('click', () => {
+    frozen = !frozen;
+    freezeCard?.classList.toggle('is-frozen', frozen);
+    if (freezeBadge) {
+      freezeBadge.textContent = frozen ? 'FROZEN · SIGSTOP' : 'ACTIVE · SIGCONT';
+      freezeBadge.style.color = frozen ? '#60A5FA' : '#2EE59D';
+    }
+    if (freezeCpu) {
+      freezeCpu.textContent = frozen ? '0.0%' : '34.2%';
+      freezeCpu.style.color = frozen ? '#60A5FA' : '#F4F6FA';
+    }
+    if (freezeZh) freezeZh.textContent = frozen ? '点击唤醒现场' : '点击模拟冻结';
+    if (freezeEn) freezeEn.textContent = frozen ? 'Thaw Session' : 'Simulate Freeze';
+  });
+</script>

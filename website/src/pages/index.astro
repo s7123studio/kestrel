@@ -2,8 +2,30 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HeroBrandCinema from '../components/HeroBrandCinema.astro';
 import DeviceShowcase from '../components/DeviceShowcase.astro';
+import BentoShowcase from '../components/BentoShowcase.astro';
 import HardwareBridgeDiagram from '../components/HardwareBridgeDiagram.astro';
 import RenderPipelineSvg from '../components/RenderPipelineSvg.astro';
+
+const faqs = [
+  {
+    qZh: '需要 Root 才能运行 Kestrel 吗？',
+    aZh: '不需要。Kestrel 采用 ADB 优先路线，免 Root 即可运行完整的 Debian 13 + KDE Plasma 6、Turnip Vulkan 硬件加速、原生电池/网络/亮度桥接与应用图标固定；如果设备已 Root，可额外解锁原生 Namespace 容器、绑核调度与 80% 充电保护。',
+    qEn: 'Does Kestrel require Root?',
+    aEn: 'No. Kestrel is ADB-first: Debian 13 + KDE Plasma 6, Adreno Turnip acceleration, and native battery/network/brightness bridges all work without root. Root optionally unlocks native namespaces and 80% charge guard.',
+  },
+  {
+    qZh: '为什么只深度定制 Debian 13，而不是做十几个发行版？',
+    aZh: '单一深度定制的 Debian 13 (Trixie, ARM64) 让宿主机与 Linux 客体可以共享固定协议与原生 D-Bus 驱动，消除发行版碎片化，并保证每个开机细节与系统升级都长期可靠。',
+    qEn: 'Why a single customized Debian 13 instead of many distros?',
+    aEn: 'Focusing on a single Debian 13 (Trixie, ARM64) baseline lets host and guest share a tight, reliable D-Bus & sysfs contract without distro fragmentation.',
+  },
+  {
+    qZh: '折腾坏了系统或装错了包怎么办？',
+    aZh: 'Kestrel 将系统层与 /home 用户数据卷完全分离。你可以随时在首页创建系统快照，或一键「恢复出厂（保留 /home）」，代码和文档不会丢失。',
+    qEn: 'What if I break packages inside Debian?',
+    aEn: 'The OS rootfs and /home live on separate layers. You can roll back to a snapshot or factory-reset the OS layer anytime while keeping all /home files intact.',
+  },
+];
 ---
 <BaseLayout title="Kestrel — Debian 13 + KDE Plasma 6 for Android 15/16+" currentPath="/">
   <!-- Hero -->
@@ -11,163 +33,189 @@ import RenderPipelineSvg from '../components/RenderPipelineSvg.astro';
     <div class="container">
       <HeroBrandCinema />
 
-      <div class="hero-copy">
-        <h1 class="hero-h1">
-          <span data-i18n="zh">在 Android 15/16 上运行完整的<br />Debian 13 与 KDE Plasma 6 桌面工作站</span>
-          <span data-i18n="en">Full Debian 13 &amp; KDE Plasma 6<br />Workstation on Android 15/16+</span>
-        </h1>
-        <p class="hero-p" data-i18n="zh">
-          专为 ARM64 16KB 内存页与现代安卓打造。无 VNC 压缩直出、Adreno Turnip 硬件加速、
-          原生接入电池/电源策略/网络/亮度与文件系统，ADB 优先免 Root 即可开箱使用。
-        </p>
-        <p class="hero-p" data-i18n="en">
-          Engineered natively for Android 15/16+ ARM64 (16KB page-size aligned). Zero-VNC NEON frame delivery,
-          Adreno Turnip Vulkan acceleration, and real Android-to-Linux hardware bridges — ADB-first, no root required.
-        </p>
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <h1 class="hero-h1">
+            <span data-i18n="zh">把完整的 Debian 13 与<br />KDE Plasma 6 装进口袋</span>
+            <span data-i18n="en">Full Debian 13 &amp; KDE Plasma 6<br />Native on Android 15/16+</span>
+          </h1>
+          <p class="hero-p" data-i18n="zh">
+            面向 Android 15/16+ ARM64（原生 16KB 内存页）深度打磨。无 VNC 压缩、ARM64 NEON 共享内存直出、
+            Adreno Turnip 硬件加速，将手机电池、电源策略、网络与亮度直接接入 Linux 原生系统模块。
+          </p>
+          <p class="hero-p" data-i18n="en">
+            Built natively for Android 15/16+ ARM64 (16KB page-size aligned). Zero-VNC NEON frame delivery,
+            Adreno Turnip Vulkan acceleration, and real Android-to-Linux hardware bridges — ADB-first, zero root required.
+          </p>
 
-        <div class="hero-cta">
-          <a
-            id="download-apk-btn"
-            href="https://github.com/kestrel-linux/kestrel/releases/latest"
-            target="_blank"
-            rel="noreferrer"
-            class="btn btn-primary"
-          >
-            <span data-i18n="zh">下载最新 APK</span>
-            <span data-i18n="en">Download Latest APK</span>
-            <span id="release-ver" class="ver-pill">v1.0.0</span>
-          </a>
-          <a href="/docs" class="btn btn-ghost">
-            <span data-i18n="zh">阅读快速上手</span>
-            <span data-i18n="en">Read Quickstart</span>
-          </a>
-          <a
-            href="https://github.com/kestrel-linux/kestrel"
-            target="_blank"
-            rel="noreferrer"
-            class="btn btn-ghost"
-          >
-            GitHub
-          </a>
+          <div class="hero-cta">
+            <a
+              id="download-apk-btn"
+              href="https://github.com/kestrel-linux/kestrel/releases/latest"
+              target="_blank"
+              rel="noreferrer"
+              class="btn btn-primary"
+            >
+              <span data-i18n="zh">下载最新 APK</span>
+              <span data-i18n="en">Download Latest APK</span>
+              <span id="release-ver" class="ver-pill">v1.0.0</span>
+            </a>
+            <a href="/docs" class="btn btn-ghost">
+              <span data-i18n="zh">快速上手文档</span>
+              <span data-i18n="en">Quickstart Docs</span>
+            </a>
+            <a
+              href="https://github.com/kestrel-linux/kestrel"
+              target="_blank"
+              rel="noreferrer"
+              class="btn btn-ghost"
+            >
+              GitHub
+            </a>
+          </div>
+        </div>
+
+        <!-- Tabular Engineering Metrics Rail -->
+        <div class="metrics-rail">
+          <div class="metric-item">
+            <span class="m-num">16 KB</span>
+            <span class="m-label" data-i18n="zh">Android 15/16 原生页对齐</span>
+            <span class="m-label" data-i18n="en">Native ELF Page Alignment</span>
+          </div>
+          <div class="metric-item">
+            <span class="m-num">4 px/cyc</span>
+            <span class="m-label" data-i18n="zh">Rust ARM64 NEON 渲染</span>
+            <span class="m-label" data-i18n="en">Rust ARM64 NEON Blitter</span>
+          </div>
+          <div class="metric-item">
+            <span class="m-num">&lt; 30 ms</span>
+            <span class="m-label" data-i18n="zh">防积压低延迟音频同步</span>
+            <span class="m-label" data-i18n="en">Lip-Sync Audio Pipeline</span>
+          </div>
+          <div class="metric-item">
+            <span class="m-num">0.0%</span>
+            <span class="m-label" data-i18n="zh">POSIX 冻结后台 CPU 占用</span>
+            <span class="m-label" data-i18n="en">Frozen Background CPU</span>
+          </div>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- Live Device Capture -->
+  <!-- 01 · Live Device Capture & Exclusive Wallpaper Gallery -->
   <section class="section">
     <div class="container">
-      <div class="section-label">01 · REAL HARDWARE CAPTURE</div>
-      <h2 class="section-title">
-        <span data-i18n="zh">这不是网页套壳，也不是远程 VNC</span>
-        <span data-i18n="en">Not a WebView Wrapper. Not VNC.</span>
-      </h2>
-      <p class="section-desc" data-i18n="zh">
-        下方为 Android 16 真机实拍：完整运行 Debian 13 (Trixie)、KDE Plasma 6.3 Wayland、Mesa Turnip Adreno 740 Vulkan 1.4，
-        右下角系统托盘原生亮起手机真实 Wi-Fi 连接状态、充电电池与亮度控制。
-      </p>
-      <p class="section-desc" data-i18n="en">
-        Captured directly on an Android 16 device running Debian 13 (Trixie), KDE Plasma 6.3 Wayland,
-        Mesa Turnip Adreno 740 Vulkan 1.4, and native taskbar battery, Wi-Fi, and brightness controls.
-      </p>
+      <div class="section-head">
+        <div>
+          <div class="section-label">01 · REAL DEVICE &amp; WALLPAPERS</div>
+          <h2 class="section-title">
+            <span data-i18n="zh">实机运行的 KDE Plasma 6 桌面与专属壁纸</span>
+            <span data-i18n="en">Real KDE Plasma 6 on Hardware</span>
+          </h2>
+          <p class="section-desc" data-i18n="zh">
+            直接截取自 Android 16 真机：完整运行 Debian 13、Turnip Adreno 740 Vulkan 1.4 与原生托盘图标，并附带 3 套 Kestrel 专属壁纸预览。
+          </p>
+          <p class="section-desc" data-i18n="en">
+            Captured straight from an Android 16 handset running Debian 13, Turnip Adreno 740 Vulkan 1.4, and native tray indicators — plus 3 bespoke Kestrel wallpapers.
+          </p>
+        </div>
+      </div>
       <DeviceShowcase />
     </div>
   </section>
 
-  <!-- Interactive Hardware Bridge -->
+  <!-- 02 · Interactive Bento Engineering Matrix -->
   <section class="section">
     <div class="container">
-      <div class="section-label">02 · NATIVE HARDWARE INTEGRATION</div>
-      <h2 class="section-title">
-        <span data-i18n="zh">把 Android 真实硬件接入 Linux 原生模块</span>
-        <span data-i18n="en">Real Android Hardware, Native Linux Modules</span>
-      </h2>
-      <p class="section-desc" data-i18n="zh">
-        不靠魔改应用，而是把宿主机状态精准映射到标准的 Linux sysfs 与 D-Bus 接口，让 KDE 与命令行工具原生识别。
-      </p>
-      <p class="section-desc" data-i18n="en">
-        Instead of brittle hacks, Kestrel exposes live Android state through standard Linux sysfs and D-Bus services
-        so KDE Plasma and CLI tools work out of the box.
-      </p>
-      <HardwareBridgeDiagram />
+      <div class="section-head">
+        <div>
+          <div class="section-label">02 · INTERACTIVE WORKSTATION CAPABILITIES</div>
+          <h2 class="section-title">
+            <span data-i18n="zh">把每一处交互与底层细节打磨到顺手</span>
+            <span data-i18n="en">Engineered for Daily Flow</span>
+          </h2>
+          <p class="section-desc" data-i18n="zh">
+            试试点击下方的 <code>kctl</code> 指令和 POSIX 热冻结开关，直观体验 Kestrel 的宿主机联动与零耗电挂起机制。
+          </p>
+          <p class="section-desc" data-i18n="en">
+            Try the live <code>kctl</code> commands and POSIX Smart Freeze switch below to see how Kestrel bridges Linux and Android.
+          </p>
+        </div>
+      </div>
+      <BentoShowcase />
     </div>
   </section>
 
-  <!-- Zero-VNC Pipeline -->
+  <!-- 03 · Interactive Hardware Bridge -->
   <section class="section">
     <div class="container">
-      <div class="section-label">03 · ARM64 NEON DISPLAY ENGINE</div>
-      <h2 class="section-title">
-        <span data-i18n="zh">共享内存零压缩直出 · 60Hz 精准帧步调</span>
-        <span data-i18n="en">Zero-VNC Shared Memory · ARM64 NEON SIMD</span>
-      </h2>
-      <p class="section-desc" data-i18n="zh">
-        Rust 底层引擎使用 ARM64 NEON `vqtbl1q_u8` 单指令并行搬运像素至 `ANativeWindow`，静止画面自动进入 0% 渲染静帧。
-      </p>
-      <p class="section-desc" data-i18n="en">
-        Our Rust display bridge uses ARM64 NEON `vqtbl1q_u8` vector swizzling straight into `ANativeWindow`,
-        dropping to 0% blit overhead whenever the desktop is idle.
-      </p>
-      <RenderPipelineSvg />
-
-      <div class="grid-3" style="margin-top: 24px;">
-        <div class="card">
-          <h3>
-            <span data-i18n="zh">全手势触屏与键鼠</span>
-            <span data-i18n="en">Touch, Gestures &amp; Mouse</span>
-          </h3>
-          <p data-i18n="zh">
-            双指无抖动缩放、四向物理惯性滚轮、三指切窗/总览、输入法上方自动浮出极客快捷键条，接上蓝牙鼠标自动隐藏双光标。
+      <div class="section-head">
+        <div>
+          <div class="section-label">03 · NATIVE HARDWARE INTEGRATION</div>
+          <h2 class="section-title">
+            <span data-i18n="zh">Android 硬件直通 Linux 原生子系统</span>
+            <span data-i18n="en">Real Android Hardware, Native Linux Modules</span>
+          </h2>
+          <p class="section-desc" data-i18n="zh">
+            把宿主机状态精准映射到标准 Linux sysfs 与 D-Bus 接口，让 KDE 与命令行工具原生识别，无需任何魔改。
           </p>
-          <p data-i18n="en">
-            Jitter-free pinch zoom, 4-way inertial two-finger scroll, three-finger Alt+Tab/Overview, floating IME shortcut bar, and native PointerCapture.
+          <p class="section-desc" data-i18n="en">
+            Live Android hardware telemetry mapped cleanly into standard Linux sysfs and D-Bus interfaces.
           </p>
         </div>
-        <div class="card">
-          <h3>
-            <span data-i18n="zh">POSIX 后台冻结与快照</span>
-            <span data-i18n="en">POSIX Freeze &amp; Snapshots</span>
-          </h3>
-          <p data-i18n="zh">
-            后台挂起发送真 `SIGSTOP`/`SIGCONT` 省电不断线；独立 `/home` 数据卷隔离，折腾坏系统可一键恢复且保留全部个人文件。
-          </p>
-          <p data-i18n="en">
-            True POSIX SIGSTOP/SIGCONT suspension for near-zero background drain, plus isolated /home volume snapshots for instant OS recovery.
-          </p>
-        </div>
-        <div class="card">
-          <h3>
-            <span data-i18n="zh">应用图标穿透与文件直通</span>
-            <span data-i18n="en">App Pinning &amp; File Sharing</span>
-          </h3>
-          <p data-i18n="zh">
-            自动扫描 `.desktop` 并把真实 Linux 应用图标固定到手机主屏；支持从系统分享发送文件到 `/home/Inbox`，或用 `kctl open` 反向调用手机 App。
-          </p>
-          <p data-i18n="en">
-            Pin real Linux app icons straight to the Android Home Screen, share files into /home/Inbox, and open Linux files with Android apps via kctl.
-          </p>
-        </div>
+      </div>
+      <div class="reveal">
+        <HardwareBridgeDiagram />
       </div>
     </div>
   </section>
 
-  <!-- 3-Step Quickstart -->
+  <!-- 04 · Zero-VNC Pipeline -->
   <section class="section">
     <div class="container">
-      <div class="section-label">04 · QUICKSTART</div>
-      <h2 class="section-title">
-        <span data-i18n="zh">三步进入你的随身 Linux 工作站</span>
-        <span data-i18n="en">Up and Running in Three Steps</span>
-      </h2>
-      <div class="grid-3">
+      <div class="section-head">
+        <div>
+          <div class="section-label">04 · ARM64 NEON DISPLAY ENGINE</div>
+          <h2 class="section-title">
+            <span data-i18n="zh">共享内存零压缩直出 · 60Hz 精准帧步调</span>
+            <span data-i18n="en">Zero-VNC Shared Memory · ARM64 NEON SIMD</span>
+          </h2>
+          <p class="section-desc" data-i18n="zh">
+            Rust 引擎通过 ARM64 NEON <code>vqtbl1q_u8</code> 直接将像素写入 <code>ANativeWindow</code>，彻底跳过 VNC 编解码延迟，静止画面自动零开销休眠。
+          </p>
+          <p class="section-desc" data-i18n="en">
+            Rust display bridge swizzles shared-memory pixels straight into <code>ANativeWindow</code> via ARM64 NEON, with zero VNC encoding overhead.
+          </p>
+        </div>
+      </div>
+      <div class="reveal">
+        <RenderPipelineSvg />
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 · 3-Step Quickstart & FAQ -->
+  <section class="section">
+    <div class="container">
+      <div class="section-head">
+        <div>
+          <div class="section-label">05 · QUICKSTART &amp; FAQ</div>
+          <h2 class="section-title">
+            <span data-i18n="zh">三步启程，常见问题一览</span>
+            <span data-i18n="en">Start in Three Steps</span>
+          </h2>
+        </div>
+      </div>
+
+      <div class="grid-3 reveal" style="margin-bottom: 40px;">
         <div class="card">
           <div class="mono-tag" style="margin-bottom: 12px;">STEP 01</div>
           <h3>
             <span data-i18n="zh">安装 Kestrel APK</span>
             <span data-i18n="en">Install Kestrel APK</span>
           </h3>
-          <p data-i18n="zh">从 GitHub Releases 下载最新 16KB 对齐 ARM64 安装包，打开后一键授予电池白名单与存储目录权限。</p>
-          <p data-i18n="en">Download the latest 16KB-aligned ARM64 APK from GitHub Releases and grant battery &amp; storage permissions.</p>
+          <p data-i18n="zh">下载 16KB 对齐的 ARM64 安装包，按引导开启电池优化白名单与公共存储目录直通。</p>
+          <p data-i18n="en">Download the 16KB-aligned ARM64 APK and grant battery whitelist &amp; storage permissions.</p>
         </div>
         <div class="card">
           <div class="mono-tag" style="margin-bottom: 12px;">STEP 02</div>
@@ -175,18 +223,32 @@ import RenderPipelineSvg from '../components/RenderPipelineSvg.astro';
             <span data-i18n="zh">通知栏无线调试配对</span>
             <span data-i18n="en">Notification Wireless ADB</span>
           </h3>
-          <p data-i18n="zh">在「硬件体检」点击配对，无需离开系统设置页面，直接在通知栏输入 6 位配对码即可解除后台进程限制。</p>
-          <p data-i18n="en">Enter the 6-digit Wireless Debugging code straight from the notification shade without ever leaving Android Settings.</p>
+          <p data-i18n="zh">无需离开系统设置页面，在通知栏直接输入 6 位配对码完成握手，一键解除后台进程限制。</p>
+          <p data-i18n="en">Enter the 6-digit Wireless Debugging code straight from the notification shade to disable PPK.</p>
         </div>
         <div class="card">
           <div class="mono-tag" style="margin-bottom: 12px;">STEP 03</div>
           <h3>
-            <span data-i18n="zh">一键进入 Plasma 6 桌面</span>
-            <span data-i18n="en">Launch Plasma 6 Desktop</span>
+            <span data-i18n="zh">进入 KDE Plasma 6</span>
+            <span data-i18n="en">Enter KDE Plasma 6</span>
           </h3>
-          <p data-i18n="zh">点击首页「进入桌面」或插上 Type-C 显示器，即刻使用完整的 Debian 13、Chromium、Konsole 与原生终端。</p>
-          <p data-i18n="en">Tap Enter Desktop or plug in a USB-C monitor to launch full Debian 13, Chromium, Konsole, and the native terminal.</p>
+          <p data-i18n="zh">点击首页「进入桌面」或连接 Type-C 外接屏，即刻使用完整的 Debian 13 与原生终端。</p>
+          <p data-i18n="en">Tap Enter Desktop or connect a USB-C display to launch Debian 13 and the native terminal.</p>
         </div>
+      </div>
+
+      <div class="faq-list reveal">
+        {faqs.map((item) => (
+          <details class="faq-item">
+            <summary>
+              <span data-i18n="zh">{item.qZh}</span>
+              <span data-i18n="en">{item.qEn}</span>
+              <span class="faq-plus">+</span>
+            </summary>
+            <p data-i18n="zh">{item.aZh}</p>
+            <p data-i18n="en">{item.aEn}</p>
+          </details>
+        ))}
       </div>
     </div>
   </section>
@@ -194,27 +256,30 @@ import RenderPipelineSvg from '../components/RenderPipelineSvg.astro';
 
 <style>
   .hero-section {
-    padding: 44px 0 88px;
+    padding: 40px 0 92px;
   }
 
-  .hero-copy {
-    max-width: 780px;
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 1.55fr 1fr;
+    gap: 36px;
+    align-items: end;
   }
 
   .hero-h1 {
     margin: 0 0 18px;
-    font-size: clamp(30px, 4.6vw, 48px);
+    font-size: clamp(32px, 4.4vw, 50px);
     font-weight: 600;
-    letter-spacing: -0.03em;
-    line-height: 1.15;
+    letter-spacing: -0.032em;
+    line-height: 1.12;
   }
 
   .hero-p {
     margin: 0 0 28px;
-    font-size: 16px;
+    font-size: 15.5px;
     color: var(--text-secondary);
     line-height: 1.72;
-    max-width: 660px;
+    max-width: 620px;
   }
 
   .hero-cta {
@@ -230,10 +295,95 @@ import RenderPipelineSvg from '../components/RenderPipelineSvg.astro';
     border-radius: 5px;
     background: rgba(0, 0, 0, 0.14);
   }
+
+  .metrics-rail {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+
+  .metric-item {
+    background: #080A0F;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .m-num {
+    font-family: var(--font-mono);
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: -0.02em;
+  }
+
+  .m-label {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .faq-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .faq-item {
+    background: #080A0F;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px 22px;
+    transition: border-color 0.18s ease;
+  }
+
+  .faq-item[open] {
+    border-color: var(--border-strong);
+  }
+
+  .faq-item summary {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 15px;
+    font-weight: 500;
+    color: var(--text);
+  }
+
+  .faq-item summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .faq-plus {
+    font-family: var(--font-mono);
+    color: var(--accent);
+    font-size: 18px;
+    transition: transform 0.2s ease;
+  }
+
+  .faq-item[open] .faq-plus {
+    transform: rotate(45deg);
+  }
+
+  .faq-item p {
+    margin: 12px 0 0;
+    font-size: 13.5px;
+    color: var(--text-secondary);
+    line-height: 1.7;
+  }
+
+  @media (max-width: 960px) {
+    .hero-grid {
+      grid-template-columns: 1fr;
+    }
+  }
 </style>
 
 <script is:inline>
-  // Live GitHub Releases sync (gracefully falls back to v1.0.0 if offline or repo not yet public)
   fetch('https://api.github.com/repos/kestrel-linux/kestrel/releases/latest')
     .then((r) => (r.ok ? r.json() : null))
     .then((rel) => {

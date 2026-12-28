@@ -1,64 +1,186 @@
 ---
 /**
- * Real-Device Machined Titanium Landscape Showcase using an actual live phone capture
- * (Snapdragon 8 Gen 2 · Android 16 · KDE Plasma 6.3 Wayland · Turnip Adreno 740 · Native Battery & Wi-Fi).
+ * Interactive Flagship Device Showcase:
+ * - Real Android 16 live KDE Plasma 6 capture with clickable hardware hotspots
+ * - Live Kestrel OS exclusive wallpaper gallery switcher (Obsidian Flow / Alpine Dusk / Swiss Glass)
  */
 ---
-<div class="device-wrap">
+<div class="showcase-shell reveal">
+  <div class="showcase-tabs" id="showcase-tabs">
+    <button type="button" class="sc-tab active" data-img="/images/desktop-live.png" data-mode="live">
+      <span data-i18n="zh">实机桌面 · KDE Plasma 6</span>
+      <span data-i18n="en">Live Capture · Plasma 6</span>
+    </button>
+    <button type="button" class="sc-tab" data-img="/images/wallpaper-obsidian.png" data-mode="wall">
+      <span data-i18n="zh">壁纸 A · 曜石流光</span>
+      <span data-i18n="en">Obsidian Flow</span>
+    </button>
+    <button type="button" class="sc-tab" data-img="/images/wallpaper-alpine.png" data-mode="wall">
+      <span data-i18n="zh">壁纸 B · 阿尔卑斯暮色</span>
+      <span data-i18n="en">Alpine Dusk</span>
+    </button>
+    <button type="button" class="sc-tab" data-img="/images/wallpaper-swiss.png" data-mode="wall">
+      <span data-i18n="zh">壁纸 C · 瑞士玻璃</span>
+      <span data-i18n="en">Swiss Glass</span>
+    </button>
+  </div>
+
   <div class="device-bezel">
     <div class="device-screen">
       <img
+        id="showcase-img"
         src="/images/desktop-live.png"
         alt="Kestrel live on Android 16: Debian 13 + KDE Plasma 6 Wayland, Turnip Adreno 740, native Wi-Fi & charging battery"
         loading="eager"
       />
+      <!-- Precision Interactive Callout Hotspots (visible on Live Capture) -->
+      <div class="hotspots" id="showcase-hotspots">
+        <button type="button" class="hotspot" style="left: 44%; top: 38%;" data-tip-zh="Turnip Adreno 740 · Vulkan 1.4.368 硬件加速" data-tip-en="Turnip Adreno 740 · Vulkan 1.4.368 HW Acceleration">1</button>
+        <button type="button" class="hotspot" style="left: 82%; top: 48%;" data-tip-zh="原生 NetworkManager · Android Wi-Fi 已连接" data-tip-en="Native NetworkManager · Android Wi-Fi Connected">2</button>
+        <button type="button" class="hotspot" style="left: 89%; top: 94%;" data-tip-zh="原生 UPower 电池充电图标 + 亮度控制" data-tip-en="Native UPower Charging Battery + ScreenBrightness">3</button>
+      </div>
     </div>
   </div>
-  <div class="device-caption">
-    <span class="mono-tag">vivo V2254A · Android 16 (SDK 36)</span>
-    <span class="mono-tag">Turnip Adreno 740 · Vulkan 1.4</span>
-    <span class="mono-tag">KDE Plasma 6.3.6 Wayland</span>
-    <span class="mono-tag" style="color: var(--mint);">
-      <span data-i18n="zh">实机截屏 · 非概念图</span>
-      <span data-i18n="en">Real Device Capture</span>
+
+  <div class="hotspot-readout" id="hotspot-readout">
+    <span class="mono-tag" style="color: var(--mint);">vivo V2254A · Android 16 (SDK 36)</span>
+    <span id="hotspot-text" class="hs-text">
+      <span data-i18n="zh">点击画面上的 ① ② ③ 标注点，查看实机运行的关键原生硬件特性。</span>
+      <span data-i18n="en">Click markers 1, 2, or 3 on the live capture to inspect verified hardware integrations.</span>
     </span>
   </div>
 </div>
 
 <style>
-  .device-wrap {
+  .showcase-shell {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 18px;
+    gap: 20px;
+  }
+
+  .showcase-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    padding: 5px;
+    background: #080A0F;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+
+  .sc-tab {
+    appearance: none;
+    background: transparent;
+    color: var(--text-secondary);
+    border: none;
+    border-radius: 8px;
+    padding: 7px 14px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+  }
+  .sc-tab:hover { color: var(--text); }
+  .sc-tab.active {
+    background: var(--text);
+    color: #050608;
+    font-weight: 600;
   }
 
   .device-bezel {
     width: 100%;
-    max-width: 960px;
+    max-width: 980px;
     padding: 12px;
-    border-radius: 34px;
-    background: linear-gradient(155deg, #2B313F 0%, #12151C 48%, #222834 100%);
-    box-shadow: 0 32px 90px rgba(0, 0, 0, 0.78), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+    border-radius: 36px;
+    background: linear-gradient(155deg, #2D3443 0%, #11141B 48%, #222834 100%);
+    box-shadow: 0 36px 100px rgba(0, 0, 0, 0.85), inset 0 0 0 1px rgba(255, 255, 255, 0.09);
   }
 
   .device-screen {
-    border-radius: 23px;
+    position: relative;
+    border-radius: 24px;
     overflow: hidden;
     background: #050608;
-    border: 1px solid rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.06);
   }
 
   .device-screen img {
     width: 100%;
     height: auto;
     display: block;
+    transition: opacity 0.22s ease;
   }
 
-  .device-caption {
+  .hotspots {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .hotspot {
+    pointer-events: auto;
+    position: absolute;
+    transform: translate(-50%, -50%);
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: rgba(255, 78, 42, 0.92);
+    color: #FFFFFF;
+    border: 2px solid #FFFFFF;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+    transition: transform 0.16s ease;
+  }
+  .hotspot:hover {
+    transform: translate(-50%, -50%) scale(1.16);
+  }
+
+  .hotspot-readout {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 12px;
+  }
+  .hs-text {
+    font-size: 13px;
+    color: var(--text-secondary);
   }
 </style>
+
+<script is:inline>
+  const scImg = document.getElementById('showcase-img');
+  const scSpots = document.getElementById('showcase-hotspots');
+  const hsText = document.getElementById('hotspot-text');
+
+  document.querySelectorAll('.sc-tab').forEach((tab) => {
+    tab.addEventListener('click', () => {
+      const src = tab.getAttribute('data-img');
+      const mode = tab.getAttribute('data-mode');
+      if (!src || !scImg) return;
+      document.querySelectorAll('.sc-tab').forEach((t) => t.classList.remove('active'));
+      tab.classList.add('active');
+      scImg.style.opacity = '0.4';
+      setTimeout(() => {
+        scImg.setAttribute('src', src);
+        scImg.style.opacity = '1';
+      }, 120);
+      if (scSpots) scSpots.style.display = mode === 'live' ? 'block' : 'none';
+    });
+  });
+
+  document.querySelectorAll('.hotspot').forEach((hs) => {
+    hs.addEventListener('click', () => {
+      const zh = hs.getAttribute('data-tip-zh') || '';
+      const en = hs.getAttribute('data-tip-en') || '';
+      if (hsText) {
+        hsText.innerHTML = `<span data-i18n="zh">${zh}</span><span data-i18n="en">${en}</span>`;
+      }
+    });
+  });
+</script>
