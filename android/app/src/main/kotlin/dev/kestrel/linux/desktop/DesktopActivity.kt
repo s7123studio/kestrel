@@ -431,7 +431,7 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
             )
             addView(
                 TextView(this@DesktopActivity).apply {
-                    text = "正在接入 KDE Plasma 6 Wayland 合成器..."
+                    text = "正在启动桌面..."
                     setTextColor(Color.parseColor("#8C95A4"))
                     textSize = 12f
                 },
@@ -933,7 +933,7 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
         advRow2.addView(
             makeSheetChip("无损重启桌面壳", dp(10), dp(5)) {
                 closeControlSheet()
-                Toast.makeText(this@DesktopActivity, "正在无损重启 Plasma 6 桌面壳（终端与后台不受影响）...", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@DesktopActivity, "正在重启桌面界面...", Toast.LENGTH_SHORT).show()
                 KestrelApp.instance.containerRuntime.launchOrInstallDesktop(
                     width = fbWidth,
                     height = fbHeight,

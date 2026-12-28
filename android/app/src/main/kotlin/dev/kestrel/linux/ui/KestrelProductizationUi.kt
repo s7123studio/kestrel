@@ -123,13 +123,13 @@ fun KestrelOnboardingOverlay(
                     modifier = Modifier.size(56.dp),
                 )
                 Text(
-                    text = "欢迎使用 Kestrel 红隼",
+                    text = "欢迎使用 Kestrel",
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = KestrelColors.Titanium,
                 )
                 Text(
-                    text = "基于 Debian 13 + KDE Plasma 6 Wayland 的安卓原生级第二操作系统。硬件探针已完成本机体检（评级 ${doctorReport.grade}）。",
+                    text = "在手机上运行完整的 Debian 13 与 KDE Plasma 6。本机硬件检查已完成（评级 ${doctorReport.grade}）。",
                     fontSize = 13.5.sp,
                     lineHeight = 20.sp,
                     color = KestrelColors.Steel,
@@ -153,7 +153,7 @@ fun KestrelOnboardingOverlay(
             }
 
             TactileActionButton(
-                label = "启航进入工作站",
+                label = "开始使用",
                 iconRes = R.drawable.ic_kestrel_mark,
                 primary = true,
                 onClick = onComplete,
@@ -375,8 +375,8 @@ fun KestrelSettingsDialog(
                 Spacer(modifier = Modifier.size(44.dp))
             }
 
-            // Group 1: Host Seamless Integration
-            SettingsSectionCard(title = "宿主机无缝融合") {
+            // Group 1: Host Permissions & Storage
+            SettingsSectionCard(title = "系统权限与存储") {
                 PrecisionListRow(
                     title = "电池优化白名单",
                     subtitle = if (batteryIgnored) "已豁免电池限制，后台稳定常驻" else "建议开启，防止息屏杀进程",
@@ -503,8 +503,8 @@ fun KestrelSettingsDialog(
             // Group 5: About & OTA Update
             SettingsSectionCard(title = "关于与更新") {
                 PrecisionListRow(
-                    title = "关于 Kestrel 与检查更新",
-                    subtitle = "v${KestrelUpdater.CURRENT_VERSION} · 开源致谢 · 检查与下载新版 APK",
+                    title = "关于 Kestrel",
+                    subtitle = "v${KestrelUpdater.CURRENT_VERSION} · 检查更新与开源许可",
                     badge = "v${KestrelUpdater.CURRENT_VERSION}",
                     badgeColor = KestrelColors.Mint,
                     showDivider = false,
@@ -735,12 +735,12 @@ fun KestrelAboutOverlay(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text("开源协议与致谢", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Titanium)
+                Text("开源许可", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Titanium)
                 Text(
-                    text = "Kestrel 以 GNU GPLv3 协议完全开源，致敬并基于以下伟大开源项目：\n" +
+                    text = "Kestrel 使用 GNU GPLv3 协议开源，基于以下开源项目构建：\n" +
                         "• Debian GNU/Linux 13 (Trixie, ARM64)\n" +
                         "• KDE Plasma 6.3 Wayland & KWin\n" +
-                        "• Mesa 3D (Freedreno Turnip Vulkan 1.4 / Zink)\n" +
+                        "• Mesa 3D (Freedreno Turnip / Zink)\n" +
                         "• Chromium · PulseAudio · PRoot · Rust · Jetpack Compose",
                     fontSize = 11.5.sp,
                     color = KestrelColors.Muted,

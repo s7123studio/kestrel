@@ -15,7 +15,7 @@
 
     <string name="btn_launch_plasma">启动 Plasma 6</string>
     <string name="btn_smart_freeze">热冻结</string>
-    <string name="btn_thaw">唤醒 (&lt;300ms)</string>
+    <string name="btn_thaw">恢复</string>
     <string name="btn_server">无头模式</string>
     <string name="btn_desktop">桌面窗口</string>
     <string name="btn_ext_4k">外接 4K (%1$d)</string>
@@ -24,7 +24,7 @@
     <string name="card_snapshots_title">系统快照与独立 /home 卷</string>
     <string name="card_snapshots_desc">持久化 /home 卷与系统层完全隔离，并通过 Android SAF 挂载到系统文件管理器。</string>
     <string name="btn_new_snapshot">+ 创建快照</string>
-    <string name="btn_rollback">秒级回滚</string>
+    <string name="btn_rollback">恢复快照</string>
     <string name="btn_factory_reset">保留 /home 重置系统</string>
 
     <string name="card_pin_title">固定 Linux 应用或脚本到桌面</string>
@@ -47,9 +47,9 @@
     <string name="btn_fix">一键修复</string>
 
     <string name="power_card_title">热冻结与性能调度</string>
-    <string name="toggle_smart_freeze">Steam Deck 式热冻结（后台零耗电 / &lt;300ms 唤醒）</string>
-    <string name="toggle_charge_guard" formatted="false">Root 旁路供电与充电保护（80% 停充 / 75% 复充）</string>
-    <string name="toggle_big_core">Root 大小核绑定（优先调度超大核）</string>
+    <string name="toggle_smart_freeze">后台冻结（切后台暂停进程以省电）</string>
+    <string name="toggle_charge_guard" formatted="false">充电保护（80% 停充 / 75% 复充，需 Root）</string>
+    <string name="toggle_big_core">性能核调度（需 Root）</string>
 
     <string name="usb_card_title">USB OTG 外设桥接</string>
     <string name="usb_card_desc">将串口调试器、ST-Link、外置存储等 USB 设备经 USB/IP 或免模块串口代理透传进 Debian。</string>
@@ -59,11 +59,11 @@
     <string name="notif_channel_name">Kestrel 工作站引擎</string>
     <string name="notif_channel_desc">Kestrel Linux 运行时常驻状态与快捷控制</string>
     <string name="notif_desktop_title">Kestrel Debian 13 + Plasma 6</string>
-    <string name="notif_desktop_sub">工作站运行中 · IPC 与 SAF 文件互通在线</string>
-    <string name="notif_headless_title">Kestrel 口袋服务器（无头模式）</string>
-    <string name="notif_headless_sub">SSH 与端口转发已开启 · 已释放 Plasma 6 显存</string>
-    <string name="notif_frozen_title">Kestrel 已热冻结</string>
-    <string name="notif_frozen_sub">进程已挂起省电 · 切回即可 &lt;300ms 恢复现场</string>
+    <string name="notif_desktop_sub">桌面运行中</string>
+    <string name="notif_headless_title">Kestrel 无头服务器</string>
+    <string name="notif_headless_sub">SSH 与端口转发运行中 · 图形界面已关闭</string>
+    <string name="notif_frozen_title">Kestrel 已冻结</string>
+    <string name="notif_frozen_sub">进程已暂停，切回桌面即可继续</string>
     <string name="notif_action_freeze">冻结</string>
     <string name="notif_action_thaw">唤醒</string>
     <string name="notif_action_stop">停止</string>

@@ -5,7 +5,7 @@
 <h1 align="center">Kestrel（「红隼」）</h1>
 
 <p align="center">
-  <strong>让手机里的 Debian 13 + KDE Plasma 6，真正成为你的第二套原生操作系统</strong>
+  <strong>在 Android 15/16 上运行完整的 Debian 13 + KDE Plasma 6 桌面工作站</strong>
 </p>
 
 <p align="center">
@@ -21,34 +21,34 @@
 
 ## 为什么做 Kestrel？
 
-现在的旗舰手机早已拥有 12GB–24GB 内存、比肩轻薄本的 ARM64 算力和顶级高刷屏，但安卓端的 Linux 体验一直停留在“割裂感极强”的尴尬境地：老派方案卡在卡顿的 VNC 和难用的输入操控里，官方方案又极其克制且强绑少数机型。
+现在的旗舰手机早已拥有 12GB–24GB 内存、强劲的 ARM64 算力和高刷屏，但安卓端的 Linux 体验一直比较割裂：老方案依赖卡顿的 VNC、触控和输入法体验粗糙，而官方方案又只开放给极少数机型且功能过于克制。
 
-**Kestrel（「红隼」）** 不想只做又一个“能敲命令的容器壳”。我们选择只深度打磨一套 **Debian 13 (Trixie, ARM64) + KDE Plasma 6 Wayland**，用 **Rust + Jetpack Compose** 把宿主机与 Linux 之间的每一条接缝都焊平——从你点开图标的第 1 毫秒，到 KDE 任务栏右下角亮起的手机真实电量图标，它都应该像一台装在口袋里的原生 Linux 工作站。
+**Kestrel** 选择只专注打磨一套 **Debian 13 (Trixie, ARM64) + KDE Plasma 6 Wayland**，用 **Rust + Jetpack Compose** 把 Android 宿主机与 Linux 的交互、输入、显示和硬件状态真正打通——点开即用，像一台随身携带的 Linux 电脑。
 
 ---
 
-## 核心亮点
+## 核心特性
 
-### 1. 零 VNC 共享内存直出 · ARM64 NEON 加速 + 硬件 GPU
-- **告别卡顿压缩**：Rust `kestrel-hostd` 通过 `ANativeWindow` + **ARM64 NEON SIMD（4 像素/周期）** 零拷贝直出桌面，画面静止时自动跳过绘制进入省电静帧。
-- **满血图形栈**：完整 **KDE Plasma 6.3 Wayland** + **Chromium 156**（针对 PRoot 深度防崩优化），在骁龙 Adreno 设备上自动启用 **Turnip-KGSL Vulkan 1.4 + Zink OpenGL 4.6** 硬件加速。
-- **全手势触屏工作站**：
-  - 零抖动双指捏合缩放、四向双指物理惯性滚轮、智能双击吸附（Dolphin/Kate 双击百发百中）；
-  - 完整三指手势（轻点=中键、左右滑=`Alt+Tab`、上滑=窗口总览、下滑=显示桌面）；
-  - 呼出手机键盘时正上方自动浮出 **极客快捷键条**（`ESC/TAB/复制/粘贴/撤销/保存/方向键`），收起键盘即 0% 遮挡；
-  - 一键切换**真竖屏/横屏分辨率**，接上蓝牙鼠标自动 `PointerCapture` 隐藏双光标，插上 Type-C 扩展坞开启外接屏双屏联动。
+### 1. 共享内存直出画面 · ARM64 NEON 与硬件 GPU 加速
+- **无 VNC 压缩**：Rust `kestrel-hostd` 通过 `ANativeWindow` + **ARM64 NEON SIMD** 直接渲染共享内存帧缓冲，静止画面自动降频省电。
+- **完整图形栈**：内置 **KDE Plasma 6.3 Wayland** 与 **Chromium 156**，在骁龙 Adreno 设备上自动启用 **Turnip-KGSL Vulkan 1.4 + Zink OpenGL 4.6** 硬件加速。
+- **针对触屏优化的桌面操作**：
+  - 双指缩放、四向双指惯性滚动、双击吸附；
+  - 三指手势（轻点中键、左右切换窗口、上滑总览、下滑显示桌面）；
+  - 呼出输入法时自动浮出快捷按键条（`ESC/TAB/复制/粘贴/撤销/保存/方向键`），收起即隐藏；
+  - 支持竖屏/横屏分辨率实时切换、蓝牙鼠标接管与 Type-C 外接显示器双屏模式。
 
-### 2. 把 Android 真实硬件喂给 Linux 原生模块
-> 无需 Root，Linux 和 KDE 自带的原生系统组件全部亮灯工作：
-- **🔋 原生电池与能源**：Android 实时电量、充电状态与温度直通 `/sys/class/power_supply/BAT0` 与 System D-Bus `org.freedesktop.UPower`，KDE 任务栏右下角直接长出原生电池图标，`fastfetch` / `btop` 原生可读。
-- **📶 原生网络与亮度**：System D-Bus `org.freedesktop.NetworkManager` 实时同步在线状态；支持通过 `kctl brightness` 与桌面亮度桥接直调手机屏幕亮度。
-- **📱 应用与文件零隔阂**：动态扫描 `.desktop` 并把 **Linux 真实应用图标直接穿透固定到手机主屏**；手机 `Download / Documents / Pictures` 零拷贝直挂 `/mnt/android/` 并自动注入 Dolphin 左侧原生书签；支持从微信/相册一键分享文件到 `/home/Inbox`，也支持容器内 `kctl open` / `kctl share` 反向调用手机 App 打开 Linux 文件。
-- **🧊 真 POSIX 热冻结**：引擎全局常驻后台，切回桌面不断线；点击热冻结或状态栏磁贴直接向进程树发送 `SIGSTOP`/`SIGCONT`，后台耗电趋近于 0，`<300ms` 无损恢复现场。
-- **🔊 `<30ms` 防积压音频 + 双向互联**：PulseAudio 低延迟流配合 Android `AudioFocus`（来电/听语音自动闪避），文本/图片双向剪贴板，Freedesktop D-Bus 桌面通知直通手机状态栏。
+### 2. Android 硬件接入 Linux 原生系统模块
+无需 Root，KDE 与 Linux 原生组件即可读取宿主机状态：
+- **电池与电源策略**：实时同步手机电量、充电状态和温度至 `/sys/class/power_supply/BAT0` 与 System D-Bus `org.freedesktop.UPower`，并通过 `org.freedesktop.UPower.PowerProfiles` 将 KDE 电池弹窗的省电/均衡/性能档位与 App 双向同步。
+- **网络与屏幕亮度**：通过 `org.freedesktop.NetworkManager` 和 `org.kde.ScreenBrightness` 接入任务栏网络状态与亮度滑块，拖动 KDE 亮度条可直接调节手机屏幕亮度。
+- **应用与文件互通**：自动扫描 `.desktop` 并支持将 Linux 应用图标直接固定到安卓主屏；手机 `Download / Documents / Pictures` 挂载至 `/mnt/android/` 并写入 Dolphin 书签；支持系统分享直传 `/home/Inbox` 以及容器内 `kctl open` / `kctl share` 调用手机应用。
+- **后台进程冻结**：切后台可向容器进程树发送 `SIGSTOP`/`SIGCONT` 暂停运行以省电，切回桌面即刻继续。
+- **低延迟音频与互联**：PulseAudio 低延迟音频流配合 Android `AudioFocus`，支持文本/图片双向剪贴板及桌面通知转发。
 
-### 3. 为国内与极客用户打磨的日常细节
-- **三层自适应路线**：ADB 无线调试优先（免切页通知栏直接输 6 位码执行真 `adb pair` 握手，兼顾 Shizuku），不强制 Root；同时为支持 AVF/pKVM 或已 Root 的极客保留满血上限。
-- **开箱即用不折腾**：一键切换清华/中科大/阿里云 Debian 13 镜像源、局域网 SSHD 2222 开关与公钥写入、独立 `/home` 数据卷快照与秒级回滚、一键清理 APT 缓存、一键导出脱敏诊断 `.zip`、应用内检查更新与下载安装闭环。
+### 3. 日常实用细节
+- **ADB 优先，不强制 Root**：支持通知栏直接输入 6 位码完成无线调试配对（兼容 Shizuku），同时为支持 AVF/pKVM 或已 Root 的设备保留更高性能选项。
+- **开箱即用**：内置清华/中科大/阿里云 Debian 13 镜像源切换、局域网 SSHD 2222 开关与公钥写入、独立 `/home` 数据卷快照与恢复、APT 缓存清理、脱敏诊断包导出及应用内更新检查。
 
 ---
 
@@ -96,7 +96,7 @@ sudo KESTREL_IMAGE_VARIANT=full KESTREL_IMAGE_VERSION=1.0.0 os-image/scripts/bui
 
 - 遇到 Bug、有好点子、或者想把自己的机型实测结果写进兼容榜？欢迎直接去 [Issues](https://github.com/kestrel-linux/kestrel/issues) 或 [Discussions](https://github.com/kestrel-linux/kestrel/discussions) 聊聊。
 - 准备提交代码前，推荐先花两分钟读一下 [CONTRIBUTING.md](CONTRIBUTING.md)。
-- Kestrel 站在无数伟大开源项目的肩膀之上：致敬 **Debian GNU/Linux**、**KDE Plasma**、**Mesa 3D (Turnip / Zink)**、**Chromium**、**PRoot**、**PulseAudio**、**Rust** 与 **Jetpack Compose** 社区。
+- Kestrel 基于并感谢以下开源项目：**Debian GNU/Linux**、**KDE Plasma**、**Mesa 3D (Turnip / Zink)**、**Chromium**、**PRoot**、**PulseAudio**、**Rust** 与 **Jetpack Compose**。
 
 ---
 

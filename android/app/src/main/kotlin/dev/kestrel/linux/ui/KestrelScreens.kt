@@ -271,7 +271,7 @@ fun CockpitScreen(
                 }
             }
             MechanicalDetentSwitch(
-                options = listOf("静音续航", "均衡日常", "编译狂暴"),
+                options = listOf("省电", "均衡", "性能"),
                 selectedIndex = when (performanceProfile) {
                     PerformanceProfile.ECO -> 0
                     PerformanceProfile.BALANCED -> 1
@@ -472,7 +472,7 @@ fun CockpitScreen(
                             unfocusedTextColor = KestrelColors.Titanium,
                         ),
                     )
-                    Text("自动同步至 /etc/profile.d、apt 与 Firefox ESR。", fontSize = 11.5.sp, color = KestrelColors.Muted)
+                    Text("自动同步至终端、apt 与 Chromium。", fontSize = 11.5.sp, color = KestrelColors.Muted)
                 }
             },
             confirmButton = {
@@ -894,7 +894,7 @@ fun DoctorScreen(
 
         // Zero-Leave Notification Direct-Reply Wireless Debugging Pairing (NO useless in-app TextField!)
         InstrumentPlate {
-            Text("无线调试无感配对", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Titanium)
+            Text("无线调试配对", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Titanium)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "Android 切离设置弹窗会使配对码立即失效。点击下方按钮后，Kestrel 将在后台监听配对端口，你在系统设置打开配对码弹窗时，直接下拉通知栏输入 6 位配对码即可完成握手。",
@@ -1003,9 +1003,9 @@ fun TelemetryAndUsbScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                    Text("口袋服务器停充保护", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Titanium)
+                    Text("充电保护", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = KestrelColors.Titanium)
                     Spacer(modifier = Modifier.height(3.dp))
-                    Text("插电长时间跑编译/SSH 时限制电量在 80%（Root 解锁底层旁路供电）", fontSize = 11.5.sp, color = KestrelColors.Steel)
+                    Text("长时间插电运行编译或 SSH 时将电量限制在 80%（需 Root 支持）", fontSize = 11.5.sp, color = KestrelColors.Steel)
                 }
                 Switch(
                     checked = chargeLimitEnabled,
