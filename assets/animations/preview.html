@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kestrel 红隼 · 纯 SVG 品牌动效画廊</title>
+<style>
+  :root {
+    --bg: #050608;
+    --card: #0C0E13;
+    --border: #202530;
+    --text: #F4F6FA;
+    --muted: #8C95A4;
+    --accent: #FF4E2A;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    padding: 40px 24px 64px;
+  }
+  header {
+    max-width: 1040px;
+    margin: 0 auto 36px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 20px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 24px;
+    letter-spacing: -0.02em;
+  }
+  .sub {
+    margin: 6px 0 0;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .tag {
+    font-size: 12px;
+    color: var(--accent);
+    background: rgba(255, 78, 42, 0.12);
+    border: 1px solid rgba(255, 78, 42, 0.35);
+    padding: 5px 12px;
+    border-radius: 999px;
+  }
+  .grid {
+    max-width: 1040px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 20px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transition: border-color 0.2s ease;
+  }
+  .card:hover { border-color: #363F52; }
+  .stage {
+    width: 196px;
+    height: 196px;
+    display: grid;
+    place-items: center;
+    margin-bottom: 16px;
+  }
+  .stage object, .stage img {
+    width: 180px;
+    height: 180px;
+    display: block;
+  }
+  .title {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 0 0 6px;
+    text-align: center;
+  }
+  .desc {
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.55;
+    margin: 0 0 12px;
+    text-align: center;
+  }
+  .file {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 11px;
+    color: #A8B2C4;
+    background: #141822;
+    padding: 4px 10px;
+    border-radius: 6px;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Kestrel 红隼 · 纯 SVG 品牌动效</h1>
+      <p class="sub">100% 精确复用 4-Path 原始几何路径 · 零 JavaScript · 原生支持 GitHub README / 浏览器 / 启动屏</p>
+    </div>
+    <span class="tag">4 套独立 SVG 动效</span>
+  </header>
+  <main class="grid">
+    <section class="card">
+      <div class="stage"><img src="kestrel-anim-stoop.svg" alt="Stoop Launch"></div>
+      <h2 class="title">1. 红隼俯冲 · Stoop</h2>
+      <p class="desc">还原向左下方高速俯冲：气流划痕掠过，破风刃、后掠双翼、尾羽依次切入定格，朱砂翼尖最后点亮。</p>
+      <span class="file">kestrel-anim-stoop.svg</span>
+    </section>
+    <section class="card">
+      <div class="stage"><img src="kestrel-anim-pulse.svg" alt="Smart Freeze Pulse"></div>
+      <p class="title">2. 热冻结唤醒 · Thaw Pulse</p>
+      <p class="desc">冰蓝转炽白能量光带沿字标斜扫，朱砂翼尖发出精密雷达脉冲波，适合启动加载与休眠唤醒态。</p>
+      <span class="file">kestrel-anim-pulse.svg</span>
+    </section>
+    <section class="card">
+      <div class="stage"><img src="kestrel-anim-blueprint.svg" alt="CAD Blueprint"></div>
+      <h2 class="title">3. 极客线框构建 · Blueprint</h2>
+      <p class="desc">CAD 辅助十字线浮现，激光描边依次勾勒 4 块几何路径，随后实心灌注钛白与朱砂火光。</p>
+      <span class="file">kestrel-anim-blueprint.svg</span>
+    </section>
+    <section class="card">
+      <div class="stage"><img src="kestrel-anim-hover.svg" alt="Wind Hover"></div>
+      <h2 class="title">4. 气流悬停 · Wind Hover</h2>
+      <p class="desc">模拟真实红隼的「头部锁定悬停」特性：左侧头部稳如磐石，双翼与尾羽随气流微幅呼吸滑翔。</p>
+      <span class="file">kestrel-anim-hover.svg</span>
+    </section>
+  </main>
+</body>
+</html>
