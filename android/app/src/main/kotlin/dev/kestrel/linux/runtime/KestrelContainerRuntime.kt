@@ -247,7 +247,7 @@ class KestrelContainerRuntime(
 
         if (!stagedTar.exists()) {
             // Release APKs built in CI omit the 62MB tarball; download it automatically on first boot.
-            val downloadUrl = "https://github.com/s7123studio/kestrel/releases/download/v1.0.0/$assetTar"
+            val downloadUrl = "https://github.com/s7123studio/kestrel/releases/latest/download/$assetTar"
             val partFile = File(instanceDir, "$assetTar.part")
             partFile.delete()
             _statusBanner.value = "正在下载 Debian 13 基础镜像..."
