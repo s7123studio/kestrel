@@ -97,26 +97,41 @@ object KestrelCompatReporter {
             append("}")
         }
 
-        runCatching {
-            val conn = (URL("$endpoint/v1/report").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                connectTimeout = 8000
-                readTimeout = 8000
-                doOutput = true
-                setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("X-Kestrel-Signature", signature)
+        val primary = endpoint.trimEnd('/')
+        val endpoints = listOf(
+            primary,
+            "https://kestrel.s7123.xyz/api/compat",
+            "https://kestrel-compat-api.kestrel-compat-worker.workers.dev",
+        ).distinct()
+
+        var lastError = "网络不可达"
+        for (base in endpoints) {
+            val result = runCatching {
+                val conn = (URL("$base/v1/report").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 5000
+                    readTimeout = 7000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("X-Kestrel-Signature", signature)
+                }
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                val code = conn.responseCode
+                conn.disconnect()
+                code
             }
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val code = conn.responseCode
-            conn.disconnect()
-            when (code) {
-                200 -> true to "感谢反馈！已匿名上报本机兼容状态"
-                429 -> false to "请求过于频繁，请稍后再试"
-                else -> false to "上报未成功 (HTTP $code)"
+            if (result.isSuccess) {
+                val code = result.getOrThrow()
+                return@withContext when (code) {
+                    200 -> true to "感谢反馈！已匿名上报本机兼容状态"
+                    429 -> false to "请求过于频繁，请稍后再试"
+                    else -> false to "上报未成功 (HTTP $code)"
+                }
+            } else {
+                lastError = result.exceptionOrNull()?.javaClass?.simpleName ?: "NetworkError"
             }
-        }.getOrElse { e ->
-            false to "网络不可达，稍后可在关于页重试 (${e.javaClass.simpleName})"
         }
+        false to "网络不可达，稍后可在关于页重试 ($lastError)"
     }
 
     private fun randomHex(bytes: Int): String {

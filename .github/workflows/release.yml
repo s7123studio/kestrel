@@ -110,3 +110,20 @@ jobs:
           files: release-out/*
           generate_release_notes: true
           draft: false
+
+      - name: Trigger China Mirror Release Sync (kestrel.s7123.xyz)
+        continue-on-error: true
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+        run: |
+          if [ -z "${VPS_SSH_KEY}" ] || [ -z "${VPS_HOST}" ]; then
+            echo "VPS mirror secrets not set; skipping mirror sync."
+            exit 0
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "${VPS_SSH_KEY}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh -o StrictHostKeyChecking=no -p "${VPS_PORT:-22}" "root@${VPS_HOST}" \
+            "/opt/1panel/www/sites/kestrel.s7123.xyz/sync_latest_release.sh"

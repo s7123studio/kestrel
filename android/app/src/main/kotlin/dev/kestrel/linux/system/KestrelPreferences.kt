@@ -43,7 +43,13 @@ class KestrelPreferences(context: Context) {
         set(value) = prefs.edit().putFloat("terminal_font_size_sp", value.coerceIn(8.5f, 24f)).apply()
 
     var aptMirror: String
-        get() = prefs.getString("apt_mirror", "tsinghua") ?: "tsinghua"
+        get() {
+            val saved = prefs.getString("apt_mirror", null)
+            if (!saved.isNullOrBlank()) return saved
+            val tz = java.util.TimeZone.getDefault().id
+            val isChina = tz in setOf("Asia/Shanghai", "Asia/Chongqing", "Asia/Harbin", "Asia/Urumqi", "PRC")
+            return if (isChina) "aliyun" else "debian"
+        }
         set(value) = prefs.edit().putString("apt_mirror", value).apply()
 
     var sshdEnabled: Boolean
@@ -59,8 +65,8 @@ class KestrelPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean("compat_report_prompted", value).apply()
 
     var compatApiEndpoint: String
-        get() = prefs.getString("compat_api_endpoint", "https://kestrel-compat-api.kestrel-compat-worker.workers.dev")
-            ?: "https://kestrel-compat-api.kestrel-compat-worker.workers.dev"
+        get() = prefs.getString("compat_api_endpoint", "https://kestrel.s7123.xyz/api/compat")
+            ?: "https://kestrel.s7123.xyz/api/compat"
         set(value) = prefs.edit().putString("compat_api_endpoint", value).apply()
 
     /** Anonymous random token per app install (zero hardware ID) for per-version vote deduplication only. */

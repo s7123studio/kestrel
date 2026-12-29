@@ -246,57 +246,71 @@ class KestrelContainerRuntime(
         }
 
         if (!stagedTar.exists()) {
-            // Release APKs built in CI omit the 62MB tarball; download it automatically on first boot.
-            val downloadUrl = "https://github.com/s7123studio/kestrel/releases/latest/download/$assetTar"
+            // Dual-line auto-fallback: fast China mirror first, GitHub Releases fallback
+            val downloadUrls = listOf(
+                "https://kestrel.s7123.xyz/releases/download/latest/$assetTar",
+                "https://github.com/s7123studio/kestrel/releases/latest/download/$assetTar",
+            )
             val partFile = File(instanceDir, "$assetTar.part")
             partFile.delete()
             _statusBanner.value = "正在下载 Debian 13 基础镜像..."
             _desktopSetupHint.value = "正在下载 Debian 13 基础镜像..."
-            feedLocalMessage("  正在从官方源下载 Debian 13 (Trixie, ARM64) 基础镜像...\r\n")
-            try {
-                val conn = (java.net.URL(downloadUrl).openConnection() as java.net.HttpURLConnection).apply {
-                    instanceFollowRedirects = true
-                    connectTimeout = 20_000
-                    readTimeout = 60_000
-                    setRequestProperty("User-Agent", "Kestrel-Android/1.0")
-                }
-                val code = conn.responseCode
-                if (code !in 200..299) {
-                    throw IllegalStateException("镜像下载失败 (HTTP $code)")
-                }
-                val totalBytes = conn.contentLengthLong
-                var downloaded = 0L
-                var lastPct = -1
-                conn.inputStream.use { input ->
-                    partFile.outputStream().use { out ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n <= 0) break
-                            out.write(buf, 0, n)
-                            downloaded += n
-                            if (totalBytes > 0) {
-                                val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
-                                if (pct >= lastPct + 10 || pct == 100) {
-                                    lastPct = pct
-                                    val mb = downloaded / (1024 * 1024)
-                                    val totalMb = totalBytes / (1024 * 1024)
-                                    _statusBanner.value = "下载 Debian 13 镜像 $pct% (${mb}/${totalMb} MB)"
-                                    _desktopSetupHint.value = "下载系统镜像 $pct%..."
-                                    feedLocalMessage("  下载进度: $pct% (${mb}/${totalMb} MB)\r\n")
+            feedLocalMessage("  正在下载 Debian 13 (Trixie, ARM64) 基础镜像...\r\n")
+            var lastErr: Throwable? = null
+            var downloadedOk = false
+            for (downloadUrl in downloadUrls) {
+                try {
+                    partFile.delete()
+                    val conn = (java.net.URL(downloadUrl).openConnection() as java.net.HttpURLConnection).apply {
+                        instanceFollowRedirects = true
+                        connectTimeout = 8_000
+                        readTimeout = 45_000
+                        setRequestProperty("User-Agent", "Kestrel-Android/1.0")
+                    }
+                    val code = conn.responseCode
+                    if (code !in 200..299) {
+                        conn.disconnect()
+                        throw IllegalStateException("镜像下载失败 (HTTP $code)")
+                    }
+                    val totalBytes = conn.contentLengthLong
+                    var downloaded = 0L
+                    var lastPct = -1
+                    conn.inputStream.use { input ->
+                        partFile.outputStream().use { out ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n <= 0) break
+                                out.write(buf, 0, n)
+                                downloaded += n
+                                if (totalBytes > 0) {
+                                    val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                                    if (pct >= lastPct + 10 || pct == 100) {
+                                        lastPct = pct
+                                        val mb = downloaded / (1024 * 1024)
+                                        val totalMb = totalBytes / (1024 * 1024)
+                                        _statusBanner.value = "下载 Debian 13 镜像 $pct% (${mb}/${totalMb} MB)"
+                                        _desktopSetupHint.value = "下载系统镜像 $pct%..."
+                                        feedLocalMessage("  下载进度: $pct% (${mb}/${totalMb} MB)\r\n")
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                if (!partFile.renameTo(stagedTar)) {
-                    partFile.copyTo(stagedTar, overwrite = true)
+                    if (!partFile.renameTo(stagedTar)) {
+                        partFile.copyTo(stagedTar, overwrite = true)
+                        partFile.delete()
+                    }
+                    feedLocalMessage("\u001B[38;2;46;229;157m✓\u001B[0m Debian 13 镜像下载完成\r\n")
+                    downloadedOk = true
+                    break
+                } catch (e: Throwable) {
                     partFile.delete()
+                    lastErr = e
                 }
-                feedLocalMessage("\u001B[38;2;46;229;157m✓\u001B[0m Debian 13 镜像下载完成\r\n")
-            } catch (e: Throwable) {
-                partFile.delete()
-                throw IllegalStateException("无法获取 Debian 13 基础镜像: ${e.message ?: "网络异常"}", e)
+            }
+            if (!downloadedOk) {
+                throw IllegalStateException("无法获取 Debian 13 基础镜像: ${lastErr?.message ?: "网络异常"}", lastErr)
             }
         }
 
@@ -531,6 +545,15 @@ class KestrelContainerRuntime(
         val zoneSrc = File(rootfsDir, "usr/share/zoneinfo/$tzId")
         if (zoneSrc.exists() && zoneSrc.isFile) {
             runCatching { zoneSrc.copyTo(File(etcDir, "localtime"), overwrite = true) }
+        }
+
+        // Auto-configure fastest Debian 13 APT mirror on first boot (Aliyun mirror in China -> 10x+ faster KDE install!)
+        val aptMarker = File(etcDir, "kestrel-apt-initialized")
+        if (!aptMarker.exists()) {
+            val preferredMirror = runCatching { dev.kestrel.linux.KestrelApp.instance.prefs.aptMirror }
+                .getOrDefault(if (tzId in setOf("Asia/Shanghai", "Asia/Chongqing", "Asia/Harbin", "Asia/Urumqi", "PRC")) "aliyun" else "debian")
+            writeAptMirrorSync(preferredMirror)
+            runCatching { aptMarker.writeText("$preferredMirror\n") }
         }
 
         // Kestrel OS Dual-End Branding: Pure SVG logo + KDE InfoCenter ("关于本系统") identity
@@ -1987,38 +2010,43 @@ class KestrelContainerRuntime(
         killDesktopSession()
     }
 
+    private fun writeAptMirrorSync(mirrorKey: String) {
+        val host = when (mirrorKey) {
+            "ustc" -> "https://mirrors.ustc.edu.cn/debian"
+            "aliyun" -> "https://mirrors.aliyun.com/debian"
+            "debian" -> "http://deb.debian.org/debian"
+            else -> "https://mirrors.tuna.tsinghua.edu.cn/debian"
+        }
+        val secHost = when (mirrorKey) {
+            "ustc" -> "https://mirrors.ustc.edu.cn/debian-security"
+            "aliyun" -> "https://mirrors.aliyun.com/debian-security"
+            "debian" -> "http://deb.debian.org/debian-security"
+            else -> "https://mirrors.tuna.tsinghua.edu.cn/debian-security"
+        }
+        val sourcesDir = File(rootfsDir, "etc/apt/sources.list.d").apply { mkdirs() }
+        File(rootfsDir, "etc/apt/sources.list").writeText("")
+        File(sourcesDir, "debian.sources").writeText(
+            """
+            Types: deb
+            URIs: $host
+            Suites: trixie trixie-updates
+            Components: main contrib non-free non-free-firmware
+            Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+            Types: deb
+            URIs: $secHost
+            Suites: trixie-security
+            Components: main contrib non-free non-free-firmware
+            Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+            """.trimIndent() + "\n",
+        )
+    }
+
     /** One-tap domestic Debian 13 (Trixie) APT mirror switch. */
     fun applyAptMirror(mirrorKey: String, onDone: (String) -> Unit) {
         scope.launch(Dispatchers.IO) {
-            val host = when (mirrorKey) {
-                "ustc" -> "https://mirrors.ustc.edu.cn/debian"
-                "aliyun" -> "https://mirrors.aliyun.com/debian"
-                "debian" -> "http://deb.debian.org/debian"
-                else -> "https://mirrors.tuna.tsinghua.edu.cn/debian"
-            }
-            val secHost = when (mirrorKey) {
-                "ustc" -> "https://mirrors.ustc.edu.cn/debian-security"
-                "aliyun" -> "https://mirrors.aliyun.com/debian-security"
-                "debian" -> "http://deb.debian.org/debian-security"
-                else -> "https://mirrors.tuna.tsinghua.edu.cn/debian-security"
-            }
-            val sourcesDir = File(rootfsDir, "etc/apt/sources.list.d").apply { mkdirs() }
-            File(rootfsDir, "etc/apt/sources.list").writeText("")
-            File(sourcesDir, "debian.sources").writeText(
-                """
-                Types: deb
-                URIs: $host
-                Suites: trixie trixie-updates
-                Components: main contrib non-free non-free-firmware
-                Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
-
-                Types: deb
-                URIs: $secHost
-                Suites: trixie-security
-                Components: main contrib non-free non-free-firmware
-                Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
-                """.trimIndent() + "\n",
-            )
+            writeAptMirrorSync(mirrorKey)
+            runCatching { File(rootfsDir, "etc/kestrel-apt-initialized").writeText("$mirrorKey\n") }
             onDone("已切换 Debian 13 镜像源至 $mirrorKey")
         }
     }
