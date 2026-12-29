@@ -32,6 +32,13 @@ enum class ContainerBootState {
     ERROR,
 }
 
+enum class DesktopSetupState {
+    IDLE,
+    PREPARING_ROOTFS,
+    INSTALLING_DESKTOP,
+    STARTING_DESKTOP,
+}
+
 enum class PerformanceProfile {
     ECO,
     BALANCED,
@@ -97,6 +104,12 @@ class KestrelContainerRuntime(
     private val _sshdRunning = MutableStateFlow(false)
     val sshdRunning: StateFlow<Boolean> = _sshdRunning.asStateFlow()
 
+    private val _desktopSetupState = MutableStateFlow(DesktopSetupState.IDLE)
+    val desktopSetupState: StateFlow<DesktopSetupState> = _desktopSetupState.asStateFlow()
+
+    private val _desktopSetupHint = MutableStateFlow("")
+    val desktopSetupHint: StateFlow<String> = _desktopSetupHint.asStateFlow()
+
     private var nextTabId = 1
 
     private val termLock = Any()
@@ -107,6 +120,7 @@ class KestrelContainerRuntime(
     private var termHandle: Long = 0L
     private var readerJob: Job? = null
     private val desktopLaunching = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val desktopInstalling = java.util.concurrent.atomic.AtomicBoolean(false)
     @Volatile
     private var pendingPostBootCommand: String? = null
 
@@ -150,11 +164,19 @@ class KestrelContainerRuntime(
         }
     }
 
+    fun isRootfsInstalled(): Boolean =
+        File(rootfsDir, "etc/os-release").exists() &&
+            File(rootfsDir, "usr/bin/apt-get").exists()
+
     fun bootAndAttachShell() {
         if (_bootState.value == ContainerBootState.EXTRACTING_ROOTFS) return
         scope.launch(Dispatchers.IO) {
             try {
                 _bootState.value = ContainerBootState.EXTRACTING_ROOTFS
+                if (!desktopInstalling.get()) {
+                    _desktopSetupState.value = DesktopSetupState.PREPARING_ROOTFS
+                    _desktopSetupHint.value = "正在初始化 Debian 13 基础环境..."
+                }
                 _statusBanner.value = "正在初始化 Debian 13..."
                 rootfsDir.mkdirs()
                 homeDir.mkdirs()
@@ -169,18 +191,29 @@ class KestrelContainerRuntime(
                 feedLocalMessage("\u001B[1;38;2;255;90;54m▶ KESTREL 红隼\u001B[0m \u001B[38;2;140;149;164mDebian 13 (Trixie, ARM64)\u001B[0m\r\n")
                 startGuestDaemonIfNeeded(guestdBin)
 
-                val osRelease = File(rootfsDir, "etc/os-release")
-                if (!osRelease.exists()) {
+                if (!isRootfsInstalled()) {
                     extractBundledRootfsIfPresent()
+                }
+                if (!isRootfsInstalled()) {
+                    throw IllegalStateException("Debian 13 基础镜像未就绪，请检查网络连接后重试")
                 }
 
                 ensureRootfsConfig(kctlBin)
                 launchNativePtyShell(prootBin)
                 refreshSnapshots()
+                if (!desktopInstalling.get()) {
+                    _desktopSetupState.value = DesktopSetupState.IDLE
+                    _desktopSetupHint.value = ""
+                }
             } catch (e: Throwable) {
+                pendingPostBootCommand = null
                 _bootState.value = ContainerBootState.ERROR
-                _statusBanner.value = "启动异常: ${e.message}"
-                feedLocalMessage("\u001B[1;31m[ERROR]\u001B[0m ${e.javaClass.simpleName}: ${e.message}\r\n")
+                _statusBanner.value = "初始化失败: ${e.message}"
+                if (!desktopInstalling.get()) {
+                    _desktopSetupState.value = DesktopSetupState.IDLE
+                    _desktopSetupHint.value = ""
+                }
+                feedLocalMessage("\u001B[1;31m[ERROR]\u001B[0m ${e.message ?: e.javaClass.simpleName}\r\n")
             }
         }
     }
@@ -204,13 +237,72 @@ class KestrelContainerRuntime(
         val stagedTar = File(instanceDir, assetTar)
 
         if (!stagedTar.exists() && hasAsset) {
+            _statusBanner.value = "正在提取预置 Debian 13 镜像..."
+            _desktopSetupHint.value = "正在提取预置 Debian 13 镜像..."
             feedLocalMessage("  提取预置 Debian 13 基础镜像...\r\n")
             context.assets.open(assetTar).use { input ->
                 stagedTar.outputStream().use { out -> input.copyTo(out, 64 * 1024) }
             }
         }
 
+        if (!stagedTar.exists()) {
+            // Release APKs built in CI omit the 62MB tarball; download it automatically on first boot.
+            val downloadUrl = "https://github.com/s7123studio/kestrel/releases/download/v1.0.0/$assetTar"
+            val partFile = File(instanceDir, "$assetTar.part")
+            partFile.delete()
+            _statusBanner.value = "正在下载 Debian 13 基础镜像..."
+            _desktopSetupHint.value = "正在下载 Debian 13 基础镜像..."
+            feedLocalMessage("  正在从官方源下载 Debian 13 (Trixie, ARM64) 基础镜像...\r\n")
+            try {
+                val conn = (java.net.URL(downloadUrl).openConnection() as java.net.HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    connectTimeout = 20_000
+                    readTimeout = 60_000
+                    setRequestProperty("User-Agent", "Kestrel-Android/1.0")
+                }
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    throw IllegalStateException("镜像下载失败 (HTTP $code)")
+                }
+                val totalBytes = conn.contentLengthLong
+                var downloaded = 0L
+                var lastPct = -1
+                conn.inputStream.use { input ->
+                    partFile.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            out.write(buf, 0, n)
+                            downloaded += n
+                            if (totalBytes > 0) {
+                                val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                                if (pct >= lastPct + 10 || pct == 100) {
+                                    lastPct = pct
+                                    val mb = downloaded / (1024 * 1024)
+                                    val totalMb = totalBytes / (1024 * 1024)
+                                    _statusBanner.value = "下载 Debian 13 镜像 $pct% (${mb}/${totalMb} MB)"
+                                    _desktopSetupHint.value = "下载系统镜像 $pct%..."
+                                    feedLocalMessage("  下载进度: $pct% (${mb}/${totalMb} MB)\r\n")
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!partFile.renameTo(stagedTar)) {
+                    partFile.copyTo(stagedTar, overwrite = true)
+                    partFile.delete()
+                }
+                feedLocalMessage("\u001B[38;2;46;229;157m✓\u001B[0m Debian 13 镜像下载完成\r\n")
+            } catch (e: Throwable) {
+                partFile.delete()
+                throw IllegalStateException("无法获取 Debian 13 基础镜像: ${e.message ?: "网络异常"}", e)
+            }
+        }
+
         if (stagedTar.exists()) {
+            _statusBanner.value = "正在解压 Debian 13 根文件系统..."
+            _desktopSetupHint.value = "正在解压 Debian 13 系统..."
             feedLocalMessage("  首次解压 Debian 13 (Trixie, ARM64) 根文件系统...\r\n")
             val p = ProcessBuilder(
                 "/system/bin/tar",
@@ -222,8 +314,12 @@ class KestrelContainerRuntime(
                 "--exclude=./dev/*",
                 "--exclude=dev/*",
             ).redirectErrorStream(true).start()
-            p.inputStream.bufferedReader().readText()
-            p.waitFor()
+            val tarOut = p.inputStream.bufferedReader().readText()
+            val rc = p.waitFor()
+            if (rc != 0 && !isRootfsInstalled()) {
+                stagedTar.delete()
+                throw IllegalStateException("Debian 13 解压失败 (exit $rc): ${tarOut.take(180)}")
+            }
             feedLocalMessage("\u001B[38;2;46;229;157m✓\u001B[0m Debian 13 解压完成\r\n")
             stagedTar.delete()
         }
@@ -1733,6 +1829,8 @@ class KestrelContainerRuntime(
             "TERM=xterm-256color",
             "COLORTERM=truecolor",
             "LANG=C.UTF-8",
+            "LC_ALL=C.UTF-8",
+            "LC_CTYPE=C.UTF-8",
             "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
             "LD_LIBRARY_PATH=${context.applicationInfo.nativeLibraryDir}",
             "PROOT_TMP_DIR=${tmpDir.absolutePath}",
@@ -2122,6 +2220,7 @@ class KestrelContainerRuntime(
         height: Int = 720,
         scale: Float = 1.0f,
         forceRestart: Boolean = false,
+        onStatusMessage: (String) -> Unit = {},
         onReadyToOpenActivity: () -> Unit,
     ) {
         if (isDesktopInstalled()) {
@@ -2131,8 +2230,11 @@ class KestrelContainerRuntime(
                 return
             }
             if (!desktopLaunching.compareAndSet(false, true)) {
+                onStatusMessage("桌面正在启动中，请稍候，无需重复点击")
                 return
             }
+            _desktopSetupState.value = DesktopSetupState.STARTING_DESKTOP
+            _desktopSetupHint.value = "正在启动 KDE Plasma 6 桌面..."
             scope.launch(Dispatchers.IO) {
                 try {
                     rootfsDir.mkdirs()
@@ -2209,27 +2311,94 @@ class KestrelContainerRuntime(
                     }
                 } finally {
                     desktopLaunching.set(false)
+                    _desktopSetupState.value = DesktopSetupState.IDLE
+                    _desktopSetupHint.value = ""
                 }
             }
         } else {
-            if (bootState.value == ContainerBootState.IDLE) {
-                bootAndAttachShell()
+            if (_bootState.value == ContainerBootState.EXTRACTING_ROOTFS && desktopInstalling.get()) {
+                onStatusMessage("正在准备 Debian 13 基础环境并安装桌面，请耐心等待，无需重复点击")
+                return
             }
-            sendCommand(
-                "DEBIAN_FRONTEND=noninteractive apt-get update && " +
-                    "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends " +
-                    "xvfb xdotool dbus-x11 python3 wl-clipboard plasma-desktop plasma-workspace kwin-wayland xwayland " +
-                    "breeze breeze-icon-theme breeze-gtk-theme konsole dolphin systemsettings kinfocenter " +
-                    "plasma-pa powerdevil plasma-nm kscreen kde-config-gtk-style kde-config-screenlocker xdg-desktop-portal-kde libkf6config-bin qdbus-qt6 kde-cli-tools " +
-                    "kwin-addons plasma-widgets-addons plasma-wallpapers-addons plasma-runners-addons kio-extras ffmpegthumbs kdegraphics-thumbnailers kde-spectacle okular " +
-                    "pipewire-bin libpipewire-0.3-common " +
-                    "chromium chromium-l10n kate plasma-systemmonitor gwenview ark kcalc " +
-                    "pulseaudio pulseaudio-utils fonts-noto-cjk fonts-jetbrains-mono fonts-noto-color-emoji locales " +
-                    "mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools mesa-utils wayland-utils " +
-                    "sudo git curl wget neovim htop tmux fastfetch openssh-server adb python3-dbus python3-gi && " +
-                    "sed -i 's/^# *zh_CN.UTF-8 UTF-8/zh_CN.UTF-8 UTF-8/' /etc/locale.gen && locale-gen && apt-get clean && " +
-                    "kestrel-desktop-start $width $height ${String.format(Locale.US, "%.2f", scale)}",
-            )
+            if (!desktopInstalling.compareAndSet(false, true)) {
+                onStatusMessage("桌面环境正在安装中，请勿重复点击，可在终端查看实时进度")
+                return
+            }
+            _desktopSetupState.value = DesktopSetupState.INSTALLING_DESKTOP
+            _desktopSetupHint.value = "首次安装桌面环境中..."
+            onStatusMessage("首次初始化桌面环境，正在后台安装中，请耐心等待...")
+
+            scope.launch(Dispatchers.IO) {
+                try {
+                    if (!isRootfsInstalled()) {
+                        _desktopSetupState.value = DesktopSetupState.PREPARING_ROOTFS
+                        _desktopSetupHint.value = "正在准备 Debian 13 基础环境..."
+                        if (_bootState.value != ContainerBootState.EXTRACTING_ROOTFS) {
+                            bootAndAttachShell()
+                        }
+                        // Wait for rootfs download + extraction to finish cleanly
+                        repeat(600) {
+                            if (isRootfsInstalled() && _bootState.value == ContainerBootState.READY) return@repeat
+                            if (_bootState.value == ContainerBootState.ERROR) return@repeat
+                            kotlinx.coroutines.delay(500)
+                        }
+                        if (!isRootfsInstalled()) {
+                            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                                onStatusMessage("Debian 13 基础环境未就绪，请检查网络后重试")
+                            }
+                            return@launch
+                        }
+                    } else if (_bootState.value == ContainerBootState.IDLE || ptySessionId <= 0) {
+                        bootAndAttachShell()
+                        repeat(60) {
+                            if (ptySessionId > 0 && _bootState.value == ContainerBootState.READY) return@repeat
+                            kotlinx.coroutines.delay(250)
+                        }
+                    }
+
+                    if (!isRootfsInstalled() || ptySessionId <= 0) {
+                        kotlinx.coroutines.withContext(Dispatchers.Main) {
+                            onStatusMessage("终端尚未就绪，请稍候重试")
+                        }
+                        return@launch
+                    }
+
+                    _desktopSetupState.value = DesktopSetupState.INSTALLING_DESKTOP
+                    _desktopSetupHint.value = "正在安装 KDE Plasma 6 桌面..."
+                    sendCommand(
+                        "command -v apt-get >/dev/null || { echo '[Kestrel] 错误：当前不在 Debian 环境中，已中止安装'; exit 1; }; " +
+                            "DEBIAN_FRONTEND=noninteractive apt-get update && " +
+                            "DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends " +
+                            "xvfb xdotool dbus-x11 python3 wl-clipboard plasma-desktop plasma-workspace kwin-wayland xwayland " +
+                            "breeze breeze-icon-theme breeze-gtk-theme konsole dolphin systemsettings kinfocenter " +
+                            "plasma-pa powerdevil plasma-nm kscreen kde-config-gtk-style kde-config-screenlocker xdg-desktop-portal-kde libkf6config-bin qdbus-qt6 kde-cli-tools " +
+                            "kwin-addons plasma-widgets-addons plasma-wallpapers-addons plasma-runners-addons kio-extras ffmpegthumbs kdegraphics-thumbnailers kde-spectacle okular " +
+                            "pipewire-bin libpipewire-0.3-common " +
+                            "chromium chromium-l10n kate plasma-systemmonitor gwenview ark kcalc " +
+                            "pulseaudio pulseaudio-utils fonts-noto-cjk fonts-jetbrains-mono fonts-noto-color-emoji locales " +
+                            "mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools mesa-utils wayland-utils " +
+                            "sudo git curl wget neovim htop tmux fastfetch openssh-server adb python3-dbus python3-gi && " +
+                            "sed -i 's/^# *zh_CN.UTF-8 UTF-8/zh_CN.UTF-8 UTF-8/' /etc/locale.gen && locale-gen && apt-get clean && " +
+                            "kestrel-desktop-start $width $height ${String.format(Locale.US, "%.2f", scale)}",
+                    )
+
+                    // Watch until KDE Plasma 6 installation completes and framebuffer becomes live
+                    repeat(900) {
+                        if (isDesktopInstalled() && isDesktopRunning()) {
+                            kotlinx.coroutines.withContext(Dispatchers.Main) {
+                                onStatusMessage("桌面环境安装完成，正在进入 Plasma 6")
+                                onReadyToOpenActivity()
+                            }
+                            return@launch
+                        }
+                        kotlinx.coroutines.delay(2000)
+                    }
+                } finally {
+                    desktopInstalling.set(false)
+                    _desktopSetupState.value = DesktopSetupState.IDLE
+                    _desktopSetupHint.value = ""
+                }
+            }
         }
     }
 

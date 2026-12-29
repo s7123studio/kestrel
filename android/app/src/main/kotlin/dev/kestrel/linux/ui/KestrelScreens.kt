@@ -58,6 +58,7 @@ import dev.kestrel.linux.bridge.LiveSystemMetrics
 import dev.kestrel.linux.bridge.SnapshotItem
 import dev.kestrel.linux.bridge.UsbAttachedDevice
 import dev.kestrel.linux.runtime.ContainerBootState
+import dev.kestrel.linux.runtime.DesktopSetupState
 import dev.kestrel.linux.runtime.PerformanceProfile
 import dev.kestrel.linux.runtime.TerminalTabInfo
 import dev.kestrel.linux.service.ServiceRunMode
@@ -73,6 +74,8 @@ fun CockpitScreen(
     liveMetrics: LiveSystemMetrics?,
     desktopPreview: Bitmap?,
     desktopRunning: Boolean,
+    desktopSetupState: DesktopSetupState = DesktopSetupState.IDLE,
+    desktopSetupHint: String = "",
     externalDisplayCount: Int,
     snapshots: List<SnapshotItem>,
     listeningPorts: List<Int>,
@@ -240,12 +243,18 @@ fun CockpitScreen(
         }
 
         // Clean Primary Dual Action Row
+        val desktopBtnLabel = when (desktopSetupState) {
+            DesktopSetupState.PREPARING_ROOTFS -> "准备系统中..."
+            DesktopSetupState.INSTALLING_DESKTOP -> "安装桌面中..."
+            DesktopSetupState.STARTING_DESKTOP -> "启动桌面中..."
+            DesktopSetupState.IDLE -> if (externalDisplayCount > 0) "外接屏桌面 ($externalDisplayCount)" else "进入桌面"
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             TactileActionButton(
-                label = if (externalDisplayCount > 0) "外接屏桌面 ($externalDisplayCount)" else "进入桌面",
+                label = desktopBtnLabel,
                 iconRes = R.drawable.ic_nav_cockpit,
                 primary = true,
                 onClick = onLaunchExternalDesktop,
@@ -257,6 +266,40 @@ fun CockpitScreen(
                 onClick = onEnterTerminal,
                 modifier = Modifier.weight(1f),
             )
+        }
+
+        if (desktopSetupState != DesktopSetupState.IDLE) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(0xFF151922))
+                    .border(0.75.dp, KestrelColors.Vermilion.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                    .clickable(onClick = onEnterTerminal)
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(KestrelColors.Vermilion),
+                )
+                Text(
+                    text = desktopSetupHint.ifBlank { "正在后台准备桌面环境，点击可查看终端实时进度" },
+                    fontSize = 12.sp,
+                    color = KestrelColors.Titanium,
+                    maxLines = 2,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = "看进度 →",
+                    fontSize = 11.5.sp,
+                    color = KestrelColors.Vermilion,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
 
         // Machined 3-Detent Performance Switch (静音 / 均衡 / 性能)

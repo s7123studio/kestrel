@@ -81,7 +81,10 @@ class KestrelTerminalView(context: Context) : View(context) {
                 val line = StringBuilder(cols)
                 for (c in 0 until cols) {
                     val cp = data[idx]
+                    val flags = data[idx + 3]
                     idx += 4
+                    // Skip WIDE_CONT continuation cells so CJK text copies cleanly without extra spaces
+                    if ((flags and 0x0080) != 0 || cp == 0) continue
                     if (cp in 32..0x10FFFF) {
                         line.append(Character.toChars(cp))
                     } else {
@@ -106,15 +109,53 @@ class KestrelTerminalView(context: Context) : View(context) {
     private var cursorBlinkOn: Boolean = true
     private var lastCols: Int = 0
     private var lastRows: Int = 0
+    private val composingBuffer = StringBuilder()
+    private var isStrictMonospace: Boolean = true
+
+    /**
+     * Resolve a genuine fixed-width monospace typeface.
+     * Some OEM ROMs (HyperOS / OriginOS / HarmonyOS with custom system fonts) override
+     * `Typeface.MONOSPACE` with a proportional font, causing severe letter-spacing gaps.
+     */
+    private val baseMonoTypeface: Typeface = run {
+        val candidates = listOf(
+            "/system/fonts/DroidSansMono.ttf",
+            "/system/fonts/RobotoMono-Regular.ttf",
+            "/system/fonts/CutiveMono.ttf",
+        )
+        var picked: Typeface? = null
+        val probe = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 32f }
+        for (path in candidates) {
+            val f = java.io.File(path)
+            if (f.exists() && f.canRead()) {
+                val tf = runCatching { Typeface.createFromFile(f) }.getOrNull() ?: continue
+                probe.typeface = tf
+                if (kotlin.math.abs(probe.measureText("M") - probe.measureText("i")) < 0.5f) {
+                    picked = tf
+                    break
+                }
+            }
+        }
+        picked ?: Typeface.MONOSPACE
+    }
 
     private val bgPaint = Paint().apply { style = Paint.Style.FILL }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = Typeface.MONOSPACE
+        typeface = baseMonoTypeface
         textAlign = Paint.Align.LEFT
     }
-    private val boldTypeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-    private val italicTypeface = Typeface.create(Typeface.MONOSPACE, Typeface.ITALIC)
-    private val boldItalicTypeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD_ITALIC)
+    private val composingBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = 0xEE1C212B.toInt()
+    }
+    private val composingBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f * resources.displayMetrics.density
+        color = 0xFFFF5A36.toInt()
+    }
+    private val boldTypeface = Typeface.create(baseMonoTypeface, Typeface.BOLD)
+    private val italicTypeface = Typeface.create(baseMonoTypeface, Typeface.ITALIC)
+    private val boldItalicTypeface = Typeface.create(baseMonoTypeface, Typeface.BOLD_ITALIC)
 
     private var cellWidth: Float = 18f
     private var cellHeight: Float = 36f
@@ -152,12 +193,20 @@ class KestrelTerminalView(context: Context) : View(context) {
         super.onDetachedFromWindow()
     }
 
-    fun applyFontSize(sp: Float) {
-        fontSizeSp = sp.coerceIn(9f, 22f)
-        val px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSizeSp, resources.displayMetrics)
+    fun applyFontSize(dp: Float) {
+        fontSizeSp = dp.coerceIn(8.5f, 22f)
+        // Use COMPLEX_UNIT_DIP (not SP) so Android system font-scale settings never blow up
+        // terminal column density across different devices. Users can pinch-to-zoom anytime.
+        val px = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, fontSizeSp, resources.displayMetrics)
+        textPaint.typeface = baseMonoTypeface
         textPaint.textSize = px
+        textPaint.textScaleX = 1f
         val fm = textPaint.fontMetrics
-        cellWidth = max(6f, textPaint.measureText("M"))
+        val wM = textPaint.measureText("M")
+        val wI = textPaint.measureText("i")
+        val w0 = textPaint.measureText("0")
+        isStrictMonospace = kotlin.math.abs(wM - wI) < 0.6f
+        cellWidth = max(6f, if (isStrictMonospace) w0 else (w0 * 0.65f + wM * 0.35f))
         cellHeight = max(12f, (fm.descent - fm.ascent) * 1.18f)
         baselineOffset = -fm.ascent + (cellHeight - (fm.descent - fm.ascent)) * 0.5f
         recomputeGridSize()
@@ -243,11 +292,38 @@ class KestrelTerminalView(context: Context) : View(context) {
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_ACTION_NONE
         return object : BaseInputConnection(this, false) {
             override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence {
+                if (composingBuffer.isNotEmpty()) {
+                    val take = n.coerceAtMost(composingBuffer.length)
+                    return composingBuffer.substring(composingBuffer.length - take)
+                }
                 // Provide virtual non-empty text so Chinese/OEM IMEs always send deleteSurroundingText on Backspace
                 return if (n > 0) " " else ""
             }
 
+            override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                composingBuffer.clear()
+                if (!text.isNullOrEmpty()) {
+                    composingBuffer.append(text)
+                }
+                invalidate()
+                return true
+            }
+
+            override fun finishComposingText(): Boolean {
+                if (composingBuffer.isNotEmpty()) {
+                    val committed = composingBuffer.toString()
+                    composingBuffer.clear()
+                    dispatchCommittedText(committed)
+                    invalidate()
+                }
+                return true
+            }
+
             override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                if (composingBuffer.isNotEmpty()) {
+                    composingBuffer.clear()
+                    invalidate()
+                }
                 if (!text.isNullOrEmpty()) {
                     dispatchCommittedText(text.toString())
                 }
@@ -255,6 +331,14 @@ class KestrelTerminalView(context: Context) : View(context) {
             }
 
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                if (composingBuffer.isNotEmpty()) {
+                    val del = beforeLength.coerceAtMost(composingBuffer.length)
+                    if (del > 0) {
+                        composingBuffer.delete(composingBuffer.length - del, composingBuffer.length)
+                        invalidate()
+                    }
+                    return true
+                }
                 repeat(beforeLength.coerceIn(1, 8)) {
                     onSendBytes?.invoke(byteArrayOf(0x7F))
                 }
@@ -262,6 +346,22 @@ class KestrelTerminalView(context: Context) : View(context) {
             }
 
             override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean {
+                if (composingBuffer.isNotEmpty()) {
+                    var remaining = beforeLength
+                    while (remaining > 0 && composingBuffer.isNotEmpty()) {
+                        val lastIdx = composingBuffer.length - 1
+                        if (lastIdx > 0 && Character.isLowSurrogate(composingBuffer[lastIdx]) &&
+                            Character.isHighSurrogate(composingBuffer[lastIdx - 1])
+                        ) {
+                            composingBuffer.delete(lastIdx - 1, composingBuffer.length)
+                        } else {
+                            composingBuffer.deleteCharAt(lastIdx)
+                        }
+                        remaining--
+                    }
+                    invalidate()
+                    return true
+                }
                 repeat(beforeLength.coerceIn(1, 8)) {
                     onSendBytes?.invoke(byteArrayOf(0x7F))
                 }
@@ -270,6 +370,11 @@ class KestrelTerminalView(context: Context) : View(context) {
 
             override fun sendKeyEvent(event: KeyEvent): Boolean {
                 if (event.action == KeyEvent.ACTION_DOWN) {
+                    if (event.keyCode == KeyEvent.KEYCODE_DEL && composingBuffer.isNotEmpty()) {
+                        composingBuffer.deleteCharAt(composingBuffer.length - 1)
+                        invalidate()
+                        return true
+                    }
                     if (handleKeyDown(event)) return true
                 }
                 return super.sendKeyEvent(event)
@@ -283,11 +388,24 @@ class KestrelTerminalView(context: Context) : View(context) {
     }
 
     private fun dispatchCommittedText(text: String) {
+        if (!stickyCtrl && !stickyAlt) {
+            // Fast & UTF-16 surrogate-safe path (Chinese, Emoji, supplementary Unicode)
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            if (bytes.isNotEmpty()) {
+                onSendBytes?.invoke(bytes)
+            }
+            return
+        }
         val out = ArrayList<Byte>(text.length * 2)
         var consumedMod = false
-        for (ch in text) {
-            if (stickyCtrl) {
-                val ctrlByte = toControlByte(ch)
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            val charCount = Character.charCount(cp)
+            val str = text.substring(i, i + charCount)
+            i += charCount
+            if (stickyCtrl && charCount == 1) {
+                val ctrlByte = toControlByte(str[0])
                 if (ctrlByte != null) {
                     if (stickyAlt) out.add(0x1B)
                     out.add(ctrlByte)
@@ -299,7 +417,7 @@ class KestrelTerminalView(context: Context) : View(context) {
                 out.add(0x1B)
                 consumedMod = true
             }
-            for (b in ch.toString().toByteArray(Charsets.UTF_8)) {
+            for (b in str.toByteArray(Charsets.UTF_8)) {
                 out.add(b)
             }
         }
@@ -402,8 +520,13 @@ class KestrelTerminalView(context: Context) : View(context) {
                 val flags = data[idx + 3]
                 idx += 4
 
+                val isWideCont = (flags and 0x0080) != 0
+                if (isWideCont) continue
+                val isWide = (flags and 0x0040) != 0
+                val spanW = if (isWide && c + 1 < cols) cellWidth * 2f else cellWidth
+
                 val left = padX + c * cellWidth
-                val right = left + cellWidth
+                val right = left + spanW
 
                 if (bg != defaultBgArgb) {
                     bgPaint.color = bg
@@ -424,17 +547,49 @@ class KestrelTerminalView(context: Context) : View(context) {
                         bold && italic -> boldItalicTypeface
                         bold -> boldTypeface
                         italic -> italicTypeface
-                        else -> Typeface.MONOSPACE
+                        else -> baseMonoTypeface
                     }
                     textPaint.color = if (isCursorHere) 0xFF0A0605.toInt() else fg
                     val count = Character.toChars(cp, chBuf, 0)
-                    canvas.drawText(chBuf, 0, count, left, baseline, textPaint)
+                    val glyphW = textPaint.measureText(chBuf, 0, count)
+                    if (glyphW > spanW * 1.02f) {
+                        textPaint.textScaleX = (spanW / glyphW).coerceIn(0.62f, 1f)
+                        canvas.drawText(chBuf, 0, count, left, baseline, textPaint)
+                        textPaint.textScaleX = 1f
+                    } else {
+                        val drawX = if (!isStrictMonospace && !isWide && glyphW < spanW * 0.85f) {
+                            left + (spanW - glyphW) * 0.5f
+                        } else {
+                            left
+                        }
+                        canvas.drawText(chBuf, 0, count, drawX, baseline, textPaint)
+                    }
                     if (underline) {
                         bgPaint.color = fg
                         canvas.drawRect(left, bottom - 2.5f, right, bottom - 1f, bgPaint)
                     }
                 }
             }
+        }
+
+        // Floating Pinyin / IME composing preview pill right at the terminal cursor
+        if (composingBuffer.isNotEmpty()) {
+            val preview = composingBuffer.toString()
+            textPaint.typeface = baseMonoTypeface
+            textPaint.textScaleX = 1f
+            textPaint.color = 0xFFF8FAFC.toInt()
+            val textW = textPaint.measureText(preview)
+            val pillPadX = 6f * resources.displayMetrics.density
+            val pillW = textW + pillPadX * 2f
+            val pillH = cellHeight + 4f * resources.displayMetrics.density
+            val rawX = padX + cursorCol.coerceIn(0, (cols - 1).coerceAtLeast(0)) * cellWidth
+            val pillLeft = rawX.coerceIn(padX, (width - pillW - padX).coerceAtLeast(padX))
+            val pillTop = (padY + cursorRow.coerceIn(0, (rows - 1).coerceAtLeast(0)) * cellHeight - 2f * resources.displayMetrics.density)
+                .coerceIn(padY, (height - pillH - padY).coerceAtLeast(padY))
+            val radius = 5f * resources.displayMetrics.density
+            canvas.drawRoundRect(pillLeft, pillTop, pillLeft + pillW, pillTop + pillH, radius, radius, composingBgPaint)
+            canvas.drawRoundRect(pillLeft, pillTop, pillLeft + pillW, pillTop + pillH, radius, radius, composingBorderPaint)
+            canvas.drawText(preview, pillLeft + pillPadX, pillTop + baselineOffset + 2f * resources.displayMetrics.density, textPaint)
         }
     }
 }

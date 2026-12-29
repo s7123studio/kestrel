@@ -14,7 +14,95 @@ bitflags! {
         const INVERSE   = 0x0008;
         const STRIKE    = 0x0010;
         const DIM       = 0x0020;
+        /// Lead cell of a double-width (CJK / fullwidth / wide emoji) character
+        const WIDE      = 0x0040;
+        /// Trailing continuation cell of a double-width character
+        const WIDE_CONT = 0x0080;
     }
+}
+
+/// Computes standard terminal column display width (0, 1, or 2) for Unicode characters.
+/// Covers CJK ideographs, punctuation, fullwidth forms, Kana, Hangul, wide emoji, and combining marks.
+#[inline]
+pub fn char_display_width(c: char) -> usize {
+    let cp = c as u32;
+    if cp < 0x20 || (0x7F..0xA0).contains(&cp) {
+        return 0;
+    }
+    // Combining marks & zero-width format characters
+    if matches!(
+        cp,
+        0x0300..=0x036F
+            | 0x1AB0..=0x1AFF
+            | 0x1DC0..=0x1DFF
+            | 0x200B..=0x200F
+            | 0x202A..=0x202E
+            | 0x2060..=0x206F
+            | 0x20D0..=0x20FF
+            | 0xFE00..=0xFE0F
+            | 0xFE20..=0xFE2F
+            | 0xFEFF
+            | 0xE0100..=0xE01EF
+    ) {
+        return 0;
+    }
+    // East Asian Wide & Fullwidth ranges + common wide Emoji blocks
+    if matches!(
+        cp,
+        0x1100..=0x115F
+            | 0x231A..=0x231B
+            | 0x2329..=0x232A
+            | 0x23E9..=0x23EC
+            | 0x23F0
+            | 0x23F3
+            | 0x25FD..=0x25FE
+            | 0x2614..=0x2615
+            | 0x2648..=0x2653
+            | 0x267F
+            | 0x2693
+            | 0x26A1
+            | 0x26AA..=0x26AB
+            | 0x26BD..=0x26BE
+            | 0x26C4..=0x26C5
+            | 0x26CE
+            | 0x26D4
+            | 0x26EA
+            | 0x26F2..=0x26F3
+            | 0x26F5
+            | 0x26FA
+            | 0x26FD
+            | 0x2705
+            | 0x270A..=0x270B
+            | 0x2728
+            | 0x274C
+            | 0x274E
+            | 0x2753..=0x2755
+            | 0x2757
+            | 0x2795..=0x2797
+            | 0x27B0
+            | 0x27BF
+            | 0x2B1B..=0x2B1C
+            | 0x2B50
+            | 0x2B55
+            | 0x2E80..=0x303E
+            | 0x3041..=0x33FF
+            | 0x3400..=0x4DBF
+            | 0x4E00..=0xA4CF
+            | 0xA960..=0xA97F
+            | 0xAC00..=0xD7A3
+            | 0xF900..=0xFAFF
+            | 0xFE10..=0xFE19
+            | 0xFE30..=0xFE6F
+            | 0xFF01..=0xFF60
+            | 0xFFE0..=0xFFE6
+            | 0x1F300..=0x1F64F
+            | 0x1F680..=0x1F6FF
+            | 0x1F900..=0x1FAFF
+            | 0x20000..=0x3FFFD
+    ) {
+        return 2;
+    }
+    1
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -344,25 +432,85 @@ fn xterm256_color(idx: u8) -> RgbColor {
 
 impl Perform for GridState {
     fn print(&mut self, c: char) {
+        let width = char_display_width(c);
+        if width == 0 {
+            return;
+        }
+        let cols = self.cols;
         if self.wrap_pending {
             self.wrap_pending = false;
             self.cursor_col = 0;
             self.linefeed();
         }
-        let cell = Cell {
-            ch: c,
-            fg: self.cur_fg,
-            bg: self.cur_bg,
-            flags: self.cur_flags,
-        };
+        if width == 2 && cols >= 2 && self.cursor_col + 1 >= cols {
+            // Wide character doesn't fit in the last column: blank trailing cell and wrap first
+            let row = self.cursor_row;
+            let col = self.cursor_col;
+            let blank = self.blank_cell();
+            self.active_grid_mut()[row][col] = blank;
+            self.mark_dirty(row);
+            self.cursor_col = 0;
+            self.linefeed();
+        }
+
         let row = self.cursor_row;
         let col = self.cursor_col;
-        self.active_grid_mut()[row][col] = cell;
-        self.mark_dirty(row);
-        if self.cursor_col + 1 >= self.cols {
-            self.wrap_pending = true;
+        let blank = self.blank_cell();
+
+        // If overwriting either half of an existing wide char, clear its orphaned partner cell
+        {
+            let line = &mut self.active_grid_mut()[row];
+            if line[col].flags.contains(CellFlags::WIDE_CONT) && col > 0 {
+                line[col - 1] = blank;
+            } else if line[col].flags.contains(CellFlags::WIDE) && col + 1 < cols {
+                line[col + 1] = blank;
+            }
+            if width == 2
+                && col + 1 < cols
+                && line[col + 1].flags.contains(CellFlags::WIDE)
+                && col + 2 < cols
+            {
+                line[col + 2] = blank;
+            }
+        }
+
+        if width == 2 && col + 1 < cols {
+            let lead = Cell {
+                ch: c,
+                fg: self.cur_fg,
+                bg: self.cur_bg,
+                flags: self.cur_flags | CellFlags::WIDE,
+            };
+            let cont = Cell {
+                ch: '\0',
+                fg: self.cur_fg,
+                bg: self.cur_bg,
+                flags: self.cur_flags | CellFlags::WIDE_CONT,
+            };
+            let line = &mut self.active_grid_mut()[row];
+            line[col] = lead;
+            line[col + 1] = cont;
+            self.mark_dirty(row);
+            if self.cursor_col + 2 >= cols {
+                self.wrap_pending = true;
+                self.cursor_col = cols - 1;
+            } else {
+                self.cursor_col += 2;
+            }
         } else {
-            self.cursor_col += 1;
+            let cell = Cell {
+                ch: c,
+                fg: self.cur_fg,
+                bg: self.cur_bg,
+                flags: self.cur_flags,
+            };
+            self.active_grid_mut()[row][col] = cell;
+            self.mark_dirty(row);
+            if self.cursor_col + 1 >= cols {
+                self.wrap_pending = true;
+            } else {
+                self.cursor_col += 1;
+            }
         }
     }
 
@@ -827,6 +975,7 @@ impl TerminalEngine {
             .iter()
             .map(|row| {
                 row.iter()
+                    .filter(|c| !c.flags.contains(CellFlags::WIDE_CONT) && c.ch != '\0')
                     .map(|c| c.ch)
                     .collect::<String>()
                     .trim_end()
@@ -901,5 +1050,30 @@ mod tests {
         assert_eq!(packed[0], 30);
         assert_eq!(packed[1], 6);
         assert_eq!(packed[5], 1); // alt_screen = true
+    }
+
+    #[test]
+    fn handles_cjk_wide_characters_and_wrapping() {
+        let mut term = TerminalEngine::new(10, 4);
+        term.feed_bytes("你好a世界".as_bytes());
+        let snap = term.take_snapshot();
+        // '你'(0..2) '好'(2..4) 'a'(4) '世'(5..7) '界'(7..9) -> cursor at col 9
+        assert_eq!(snap.lines[0], "你好a世界");
+        assert_eq!(snap.cursor_col, 9);
+        assert!(term.cell(0, 0).unwrap().flags.contains(CellFlags::WIDE));
+        assert!(term
+            .cell(0, 1)
+            .unwrap()
+            .flags
+            .contains(CellFlags::WIDE_CONT));
+        assert_eq!(term.cell(0, 4).unwrap().ch, 'a');
+        assert!(term.cell(0, 5).unwrap().flags.contains(CellFlags::WIDE));
+
+        // Next wide char '中' won't fit at col 9 (only 1 col left), so it must wrap to row 1 col 0
+        term.feed_bytes("中".as_bytes());
+        let snap2 = term.take_snapshot();
+        assert_eq!(snap2.lines[1], "中");
+        assert_eq!(snap2.cursor_row, 1);
+        assert_eq!(snap2.cursor_col, 2);
     }
 }

@@ -63,6 +63,7 @@ import dev.kestrel.linux.bridge.LiveSystemMetrics
 import dev.kestrel.linux.desktop.DesktopActivity
 import dev.kestrel.linux.desktop.ExternalControlPadActivity
 import dev.kestrel.linux.runtime.ContainerBootState
+import dev.kestrel.linux.runtime.DesktopSetupState
 import dev.kestrel.linux.runtime.KestrelContainerRuntime
 import dev.kestrel.linux.service.KestrelEngineService
 import dev.kestrel.linux.service.ServiceRunMode
@@ -155,6 +156,8 @@ class MainActivity : ComponentActivity() {
 
                 val runMode by KestrelEngineService.runMode.collectAsState()
                 val bootState by containerRuntime.bootState.collectAsState()
+                val desktopSetupState by containerRuntime.desktopSetupState.collectAsState()
+                val desktopSetupHint by containerRuntime.desktopSetupHint.collectAsState()
                 val renderFrame by containerRuntime.renderFrame.collectAsState()
                 val statusBanner by containerRuntime.statusBanner.collectAsState()
                 val snapshots by containerRuntime.snapshots.collectAsState()
@@ -233,41 +236,60 @@ class MainActivity : ComponentActivity() {
                 )
 
                 val launchDesktopAction: () -> Unit = {
-                    val targetDisplay = extDisplays.firstOrNull()?.displayId
-                    val dm = resources.displayMetrics
-                    val longSide = maxOf(dm.widthPixels, dm.heightPixels)
-                    val shortSide = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1)
-                    val shortFb = 720
-                    val longFb = (((shortFb * longSide) / shortSide) / 16) * 16
-                    val isPortrait = targetDisplay == null && KestrelApp.instance.prefs.desktopPortrait
-                    val desktopW = when {
-                        targetDisplay != null -> 1920
-                        isPortrait -> shortFb
-                        else -> longFb
-                    }
-                    val desktopH = when {
-                        targetDisplay != null -> 1080
-                        isPortrait -> longFb
-                        else -> shortFb
-                    }
-                    val desktopScale = if (targetDisplay != null) 1.0f else KestrelApp.instance.prefs.desktopScale
-                    KestrelEngineService.dispatch(this@MainActivity, KestrelEngineService.ACTION_START_DESKTOP)
-                    if (containerRuntime.isDesktopInstalled()) {
-                        containerRuntime.launchOrInstallDesktop(desktopW, desktopH, scale = desktopScale) {
+                    val currentSetup = containerRuntime.desktopSetupState.value
+                    if (currentSetup != DesktopSetupState.IDLE) {
+                        val msg = containerRuntime.desktopSetupHint.value.ifBlank {
+                            when (currentSetup) {
+                                DesktopSetupState.PREPARING_ROOTFS -> "正在准备 Debian 13 基础环境，请稍候..."
+                                DesktopSetupState.INSTALLING_DESKTOP -> "桌面环境正在安装中，请勿重复点击，可在终端查看进度"
+                                DesktopSetupState.STARTING_DESKTOP -> "桌面正在启动中，请稍候..."
+                                DesktopSetupState.IDLE -> ""
+                            }
+                        }
+                        if (msg.isNotBlank()) {
+                            Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                        }
+                        if (currentSetup == DesktopSetupState.PREPARING_ROOTFS ||
+                            currentSetup == DesktopSetupState.INSTALLING_DESKTOP
+                        ) {
+                            showFullScreenTerminal = true
+                        }
+                    } else {
+                        val targetDisplay = extDisplays.firstOrNull()?.displayId
+                        val dm = resources.displayMetrics
+                        val longSide = maxOf(dm.widthPixels, dm.heightPixels)
+                        val shortSide = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1)
+                        val shortFb = 720
+                        val longFb = (((shortFb * longSide) / shortSide) / 16) * 16
+                        val isPortrait = targetDisplay == null && KestrelApp.instance.prefs.desktopPortrait
+                        val desktopW = when {
+                            targetDisplay != null -> 1920
+                            isPortrait -> shortFb
+                            else -> longFb
+                        }
+                        val desktopH = when {
+                            targetDisplay != null -> 1080
+                            isPortrait -> longFb
+                            else -> shortFb
+                        }
+                        val desktopScale = if (targetDisplay != null) 1.0f else KestrelApp.instance.prefs.desktopScale
+                        KestrelEngineService.dispatch(this@MainActivity, KestrelEngineService.ACTION_START_DESKTOP)
+                        val installed = containerRuntime.isDesktopInstalled()
+                        if (!installed) {
+                            showFullScreenTerminal = true
+                        }
+                        containerRuntime.launchOrInstallDesktop(
+                            width = desktopW,
+                            height = desktopH,
+                            scale = desktopScale,
+                            onStatusMessage = { msg ->
+                                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_LONG).show()
+                            },
+                        ) {
                             DesktopActivity.launchOnDisplay(this@MainActivity, targetDisplay)
                             if (targetDisplay != null) {
                                 ExternalControlPadActivity.launch(this@MainActivity)
                             }
-                        }
-                    } else {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "首次初始化桌面环境，正在后台准备中...",
-                            Toast.LENGTH_LONG,
-                        ).show()
-                        showFullScreenTerminal = true
-                        containerRuntime.launchOrInstallDesktop(desktopW, desktopH, scale = desktopScale) {
-                            DesktopActivity.launchOnDisplay(this@MainActivity, targetDisplay)
                         }
                     }
                 }
@@ -305,6 +327,8 @@ class MainActivity : ComponentActivity() {
                                 liveMetrics = liveMetrics,
                                 desktopPreview = desktopPreview,
                                 desktopRunning = desktopRunning,
+                                desktopSetupState = desktopSetupState,
+                                desktopSetupHint = desktopSetupHint,
                                 externalDisplayCount = extDisplays.size,
                                 snapshots = snapshots,
                                 listeningPorts = listeningPorts,
