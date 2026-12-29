@@ -59,7 +59,7 @@ jobs:
 
       - name: Publish OS Image Release (Optional)
         if: ${{ inputs.publish_release == true }}
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: os-v${{ inputs.version }}
           name: "Kestrel OS Image v${{ inputs.version }} (Debian 13 ARM64)"
