@@ -57,11 +57,12 @@ jobs:
       - name: Build Debian 13 (Trixie, ARM64) base rootfs & bundle into APK assets
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq mmdebstrap qemu-user-static binfmt-support
+          sudo apt-get install -y -qq mmdebstrap qemu-user-static binfmt-support debian-archive-keyring
           mkdir -p android/app/src/main/assets release-out
           sudo mmdebstrap \
             --arch=arm64 \
             --variant=minbase \
+            --keyring=/usr/share/keyrings/debian-archive-keyring.gpg \
             --include=ca-certificates,bash,coreutils,iproute2,procps,locales \
             trixie \
             android/app/src/main/assets/debian13-trixie-arm64-base.tgz \
