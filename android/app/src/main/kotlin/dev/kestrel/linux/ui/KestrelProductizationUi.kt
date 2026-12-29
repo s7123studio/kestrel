@@ -407,28 +407,33 @@ fun KestrelSettingsDialog(
             // Group 2: Software Mirror & Remote SSH
             SettingsSectionCard(title = "软件源加速与远程 SSH") {
                 Text("Debian 13 镜像源", fontSize = 12.sp, color = KestrelColors.Steel)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    listOf("tsinghua" to "清华", "ustc" to "中科大", "aliyun" to "阿里云", "debian" to "官方").forEach { (key, label) ->
-                        val active = selectedMirror == key
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (active) Color(0xFFF4F6FA) else Color(0xFF151922))
-                                .clickable {
-                                    selectedMirror = key
-                                    prefs.aptMirror = key
-                                    onSelectAptMirror(key)
-                                }
-                                .padding(vertical = 8.dp),
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 12.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) Color(0xFF07080A) else KestrelColors.Titanium,
-                            )
+                listOf(
+                    listOf("auto" to "自动测速", "tencent" to "腾讯云", "ustc" to "中科大"),
+                    listOf("tsinghua" to "清华", "aliyun" to "阿里云", "debian" to "官方"),
+                ).forEach { rowItems ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        rowItems.forEach { (key, label) ->
+                            val active = selectedMirror == key
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (active) Color(0xFFF4F6FA) else Color(0xFF151922))
+                                    .clickable {
+                                        selectedMirror = key
+                                        prefs.aptMirror = key
+                                        onSelectAptMirror(key)
+                                    }
+                                    .padding(vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) Color(0xFF07080A) else KestrelColors.Titanium,
+                                )
+                            }
                         }
                     }
                 }

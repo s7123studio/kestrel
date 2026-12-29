@@ -462,20 +462,54 @@ class KestrelContainerRuntime(
 
     private fun resolveActiveAndroidDns(): List<String> {
         val out = mutableListOf<String>()
-        // Put fast, universally reachable IPv4 public DNS first so switching Wi-Fi/5G never stalls on stale 192.168.x.x
-        out.addAll(listOf("223.5.5.5", "119.29.29.29", "114.114.114.114"))
+        // Put Android's active Wi-Fi/5G IPv4 DNS FIRST (crucial on carriers/regions like Xinjiang
+        // where external UDP:53 to public resolvers can be rate-limited or blocked),
+        // then append fast domestic Anycast fallbacks (glibc MAXNS = 3).
         runCatching {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             val net = cm?.activeNetwork
             val lp = if (net != null) cm.getLinkProperties(net) else null
             lp?.dnsServers?.forEach { addr ->
                 val ip = addr.hostAddress
-                if (!ip.isNullOrBlank() && !ip.contains(':') && !out.contains(ip)) {
+                if (!ip.isNullOrBlank() && !ip.contains(':') && !ip.startsWith("127.") && !out.contains(ip)) {
                     out.add(ip)
                 }
             }
         }
-        return out.distinct().take(3)
+        // Keep at most 1 carrier/router DNS + 2 reliable public Anycast DNS so fallback always works
+        val activeFirst = out.take(1).toMutableList()
+        for (fallback in listOf("223.5.5.5", "119.29.29.29", "114.114.114.114")) {
+            if (activeFirst.size >= 3) break
+            if (!activeFirst.contains(fallback)) activeFirst.add(fallback)
+        }
+        return activeFirst
+    }
+
+    private fun writeResolvAndAptNetConfig() {
+        val etcDir = File(rootfsDir, "etc").apply { mkdirs() }
+        val resolvFile = File(etcDir, "resolv.conf")
+        runCatching {
+            if (java.nio.file.Files.isSymbolicLink(resolvFile.toPath())) {
+                resolvFile.delete()
+            }
+        }
+        val dnsLines = "options timeout:2 attempts:2\n" + resolveActiveAndroidDns().joinToString("\n") { "nameserver $it" } + "\n"
+        resolvFile.writeText(dnsLines)
+        resolvFile.setReadable(true, false)
+
+        val aptConfD = File(etcDir, "apt/apt.conf.d").apply { mkdirs() }
+        val netConf = File(aptConfD, "99kestrel-net")
+        netConf.writeText(
+            """
+            APT::Sandbox::User "root";
+            Acquire::ForceIPv4 "true";
+            Acquire::Retries "3";
+            Acquire::http::Timeout "15";
+            Acquire::https::Timeout "15";
+            Acquire::http::Pipeline-Depth "5";
+            """.trimIndent() + "\n",
+        )
+        netConf.setReadable(true, false)
     }
 
     private fun writeProxyAndFirefoxConfigs() {
@@ -533,11 +567,16 @@ class KestrelContainerRuntime(
 
     private fun ensureRootfsConfig(kctlBin: File) {
         val etcDir = File(rootfsDir, "etc").apply { mkdirs() }
-        val dnsLines = "options timeout:2 attempts:2\n" + resolveActiveAndroidDns().joinToString("\n") { "nameserver $it" } + "\n"
-        File(etcDir, "resolv.conf").writeText(dnsLines)
-        File(etcDir, "hosts").writeText("127.0.0.1 localhost kestrel\n")
-        // Prefer IPv4 in glibc getaddrinfo so Firefox & curl never stall on unreachable IPv6 routes
-        File(etcDir, "gai.conf").writeText("precedence ::ffff:0:0/96  100\n")
+        writeResolvAndAptNetConfig()
+        File(etcDir, "hosts").apply {
+            writeText("127.0.0.1 localhost kestrel\n")
+            setReadable(true, false)
+        }
+        // Prefer IPv4 in glibc getaddrinfo so browsers, apt & curl never stall on unreachable IPv6 routes
+        File(etcDir, "gai.conf").apply {
+            writeText("precedence ::ffff:0:0/96  100\n")
+            setReadable(true, false)
+        }
 
         // Sync host timezone -> Debian /etc/timezone & /etc/localtime (fixes UTC vs CST taskbar clock!)
         val tzId = TimeZone.getDefault().id.ifBlank { "Asia/Shanghai" }
@@ -547,13 +586,15 @@ class KestrelContainerRuntime(
             runCatching { zoneSrc.copyTo(File(etcDir, "localtime"), overwrite = true) }
         }
 
-        // Auto-configure fastest Debian 13 APT mirror on first boot (Aliyun mirror in China -> 10x+ faster KDE install!)
+        // Auto-configure fastest reachable Debian 13 APT mirror on first boot
         val aptMarker = File(etcDir, "kestrel-apt-initialized")
         if (!aptMarker.exists()) {
+            val isChina = tzId in setOf("Asia/Shanghai", "Asia/Chongqing", "Asia/Harbin", "Asia/Urumqi", "PRC")
             val preferredMirror = runCatching { dev.kestrel.linux.KestrelApp.instance.prefs.aptMirror }
-                .getOrDefault(if (tzId in setOf("Asia/Shanghai", "Asia/Chongqing", "Asia/Harbin", "Asia/Urumqi", "PRC")) "aliyun" else "debian")
-            writeAptMirrorSync(preferredMirror)
-            runCatching { aptMarker.writeText("$preferredMirror\n") }
+                .getOrDefault(if (isChina) "auto" else "debian")
+            val resolved = if (preferredMirror == "auto") pickFastestChinaMirror() else preferredMirror
+            writeAptMirrorSync(resolved)
+            runCatching { aptMarker.writeText("$resolved\n") }
         }
 
         // Kestrel OS Dual-End Branding: Pure SVG logo + KDE InfoCenter ("关于本系统") identity
@@ -2010,44 +2051,94 @@ class KestrelContainerRuntime(
         killDesktopSession()
     }
 
-    private fun writeAptMirrorSync(mirrorKey: String) {
-        val host = when (mirrorKey) {
-            "ustc" -> "https://mirrors.ustc.edu.cn/debian"
-            "aliyun" -> "https://mirrors.aliyun.com/debian"
-            "debian" -> "http://deb.debian.org/debian"
-            else -> "https://mirrors.tuna.tsinghua.edu.cn/debian"
-        }
-        val secHost = when (mirrorKey) {
-            "ustc" -> "https://mirrors.ustc.edu.cn/debian-security"
-            "aliyun" -> "https://mirrors.aliyun.com/debian-security"
-            "debian" -> "http://deb.debian.org/debian-security"
-            else -> "https://mirrors.tuna.tsinghua.edu.cn/debian-security"
-        }
-        val sourcesDir = File(rootfsDir, "etc/apt/sources.list.d").apply { mkdirs() }
-        File(rootfsDir, "etc/apt/sources.list").writeText("")
-        File(sourcesDir, "debian.sources").writeText(
-            """
-            Types: deb
-            URIs: $host
-            Suites: trixie trixie-updates
-            Components: main contrib non-free non-free-firmware
-            Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
-
-            Types: deb
-            URIs: $secHost
-            Suites: trixie-security
-            Components: main contrib non-free non-free-firmware
-            Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
-            """.trimIndent() + "\n",
+    private fun pickFastestChinaMirror(): String {
+        val candidates = listOf(
+            "tencent" to "http://mirrors.cloud.tencent.com/debian/dists/trixie/InRelease",
+            "ustc" to "http://mirrors.ustc.edu.cn/debian/dists/trixie/InRelease",
+            "tsinghua" to "http://mirrors.tuna.tsinghua.edu.cn/debian/dists/trixie/InRelease",
+            "aliyun" to "http://mirrors.aliyun.com/debian/dists/trixie/InRelease",
         )
+        var bestKey = "tencent"
+        var bestMs = Long.MAX_VALUE
+        for ((key, url) in candidates) {
+            val start = System.currentTimeMillis()
+            val ok = runCatching {
+                val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                    requestMethod = "HEAD"
+                    connectTimeout = 2_000
+                    readTimeout = 2_000
+                    instanceFollowRedirects = true
+                }
+                val code = conn.responseCode
+                conn.disconnect()
+                code in 200..399
+            }.getOrDefault(false)
+            val elapsed = System.currentTimeMillis() - start
+            if (ok && elapsed < bestMs) {
+                bestMs = elapsed
+                bestKey = key
+            }
+        }
+        return bestKey
     }
 
-    /** One-tap domestic Debian 13 (Trixie) APT mirror switch. */
+    private fun writeAptMirrorSync(mirrorKey: String) {
+        // Use HTTP (still 100% GPG-verified by debian-archive-keyring.gpg + SHA256 per .deb)
+        // to eliminate TLS/SNI throttling and overhead across Chinese mobile/regional ISPs.
+        val host = when (mirrorKey) {
+            "ustc" -> "http://mirrors.ustc.edu.cn/debian"
+            "aliyun" -> "http://mirrors.aliyun.com/debian"
+            "tencent" -> "http://mirrors.cloud.tencent.com/debian"
+            "debian" -> "http://deb.debian.org/debian"
+            else -> "http://mirrors.tuna.tsinghua.edu.cn/debian"
+        }
+        val secHost = when (mirrorKey) {
+            "ustc" -> "http://mirrors.ustc.edu.cn/debian-security"
+            "aliyun" -> "http://mirrors.aliyun.com/debian-security"
+            "tencent" -> "http://mirrors.cloud.tencent.com/debian-security"
+            "debian" -> "http://deb.debian.org/debian-security"
+            else -> "http://mirrors.tuna.tsinghua.edu.cn/debian-security"
+        }
+        writeResolvAndAptNetConfig()
+        val sourcesDir = File(rootfsDir, "etc/apt/sources.list.d").apply { mkdirs() }
+        File(rootfsDir, "etc/apt/sources.list").apply {
+            writeText("")
+            setReadable(true, false)
+        }
+        File(sourcesDir, "debian.sources").apply {
+            writeText(
+                """
+                Types: deb
+                URIs: $host
+                Suites: trixie trixie-updates
+                Components: main contrib non-free non-free-firmware
+                Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+                Types: deb
+                URIs: $secHost
+                Suites: trixie-security
+                Components: main contrib non-free non-free-firmware
+                Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+                """.trimIndent() + "\n",
+            )
+            setReadable(true, false)
+        }
+    }
+
+    /** One-tap domestic Debian 13 (Trixie) APT mirror switch (also refreshes DNS & IPv4/root APT config). */
     fun applyAptMirror(mirrorKey: String, onDone: (String) -> Unit) {
         scope.launch(Dispatchers.IO) {
-            writeAptMirrorSync(mirrorKey)
-            runCatching { File(rootfsDir, "etc/kestrel-apt-initialized").writeText("$mirrorKey\n") }
-            onDone("已切换 Debian 13 镜像源至 $mirrorKey")
+            val resolved = if (mirrorKey == "auto") pickFastestChinaMirror() else mirrorKey
+            writeAptMirrorSync(resolved)
+            runCatching { File(rootfsDir, "etc/kestrel-apt-initialized").writeText("$resolved\n") }
+            val label = when (resolved) {
+                "tencent" -> "腾讯云"
+                "ustc" -> "中科大"
+                "tsinghua" -> "清华"
+                "aliyun" -> "阿里云"
+                else -> "官方源"
+            }
+            onDone(if (mirrorKey == "auto") "测速已自动切换至最快的 $label 源" else "已切换 Debian 13 镜像源至 $label")
         }
     }
 
@@ -2393,6 +2484,8 @@ class KestrelContainerRuntime(
 
                     _desktopSetupState.value = DesktopSetupState.INSTALLING_DESKTOP
                     _desktopSetupHint.value = "正在安装 KDE Plasma 6 桌面..."
+                    // Refresh active Wi-Fi/5G DNS & APT ForceIPv4/root sandbox right before apt-get
+                    writeResolvAndAptNetConfig()
                     sendCommand(
                         "command -v apt-get >/dev/null || { echo '[Kestrel] 错误：当前不在 Debian 环境中，已中止安装'; exit 1; }; " +
                             "DEBIAN_FRONTEND=noninteractive apt-get update && " +

@@ -48,7 +48,7 @@ class KestrelPreferences(context: Context) {
             if (!saved.isNullOrBlank()) return saved
             val tz = java.util.TimeZone.getDefault().id
             val isChina = tz in setOf("Asia/Shanghai", "Asia/Chongqing", "Asia/Harbin", "Asia/Urumqi", "PRC")
-            return if (isChina) "aliyun" else "debian"
+            return if (isChina) "auto" else "debian"
         }
         set(value) = prefs.edit().putString("apt_mirror", value).apply()
 
