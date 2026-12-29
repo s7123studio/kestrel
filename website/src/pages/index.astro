@@ -386,15 +386,25 @@ const faqs = [
 </style>
 
 <script is:inline>
-  fetch('https://api.github.com/repos/s7123studio/kestrel/releases/latest')
-    .then((r) => (r.ok ? r.json() : null))
-    .then((rel) => {
-      if (!rel || !rel.tag_name) return;
-      const verEl = document.getElementById('release-ver');
-      const btnEl = document.getElementById('download-apk-btn');
-      if (verEl) verEl.textContent = rel.tag_name;
-      const apk = (rel.assets || []).find((a) => a.name && a.name.endsWith('.apk'));
-      if (apk && btnEl) btnEl.setAttribute('href', apk.browser_download_url);
-    })
-    .catch(() => {});
+  // Dual-line release lookup: China NVMe mirror first, GitHub API fallback
+  (async () => {
+    const endpoints = [
+      'https://kestrel.s7123.xyz/releases/latest.json',
+      'https://api.github.com/repos/s7123studio/kestrel/releases/latest',
+    ];
+    for (const url of endpoints) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const rel = await res.json();
+        if (!rel || !rel.tag_name) continue;
+        const verEl = document.getElementById('release-ver');
+        const btnEl = document.getElementById('download-apk-btn');
+        if (verEl) verEl.textContent = rel.tag_name;
+        const apk = (rel.assets || []).find((a) => a.name && a.name.endsWith('.apk'));
+        if (apk && btnEl) btnEl.setAttribute('href', apk.browser_download_url);
+        return;
+      } catch (_) {}
+    }
+  })();
 </script>
