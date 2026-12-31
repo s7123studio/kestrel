@@ -1,110 +1,172 @@
 ---
 /**
- * Desktop-native wide-format Swiss OLED geometric shutter-cut centerpiece (920x250).
- * Zero AI HUD brackets, zero Gaussian neon glow — pure high-mass precision cuts & confident stillness.
+ * Full-Bleed OLED Architectural Stage (A + C):
+ * - Breaks completely out of the boxed card container: 100vw edge-to-edge obsidian canvas.
+ * - Full-bleed faceted aerodynamic slip-planes & horizon datum lines span edge-to-edge.
+ * - Ultra-restrained 3-layer lerped mouse parallax on desktop pointers (zero neon blur, zero gimmicks).
  */
 ---
 <div class="hero-cinema" id="hero-cinema">
+  <!-- Full-bleed edge-to-edge architectural slip-planes & datum lines -->
   <svg
-    class="cinema-svg"
-    viewBox="0 0 920 248"
+    class="cinema-bg"
+    viewBox="0 0 1600 460"
+    preserveAspectRatio="xMidYMid slice"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
-    role="img"
-    aria-label="Kestrel Brand Kinetic Mark"
+    aria-hidden="true"
   >
-    <defs>
-      <clipPath id="hc-blade-mask">
-        <rect class="hc-m-blade" x="24" y="25" width="16" height="60" />
-      </clipPath>
-      <clipPath id="hc-wings-mask">
-        <polygon class="hc-m-wings" points="38,28 80,28 80,76 38,76" />
-      </clipPath>
-      <clipPath id="hc-tail-mask">
-        <rect class="hc-m-tail" x="44" y="62" width="40" height="24" />
-      </clipPath>
-      <clipPath id="hc-word-mask">
-        <rect x="330" y="66" width="540" height="122" />
-      </clipPath>
-    </defs>
-
-    <!-- Pure obsidian architectural baseline & precision vertical datum -->
-    <line class="hc-datum-h" x1="28" y1="214" x2="892" y2="214" stroke="#1A1E27" stroke-width="1" />
-    <line class="hc-datum-v" x1="294" y1="38" x2="294" y2="214" stroke="#1A1E27" stroke-width="1" />
-
-    <!-- Sharp faceted aerodynamic slip-planes (zero blur, ultra-subtle architectural geometry) -->
-    <polygon class="hc-plane-1" points="698,28 892,28 802,214 608,214" fill="#0B0E14" />
-    <polygon class="hc-plane-2" points="824,28 844,28 754,214 734,214" fill="#FF4E2A" fill-opacity="0.09" />
-
-    <!-- Exact 4-Path Kestrel Mark executing razor-sharp shutter reveal -->
-    <g transform="translate(88, 36) scale(1.62)">
-      <g clip-path="url(#hc-blade-mask)">
-        <path class="hc-blade" d="M25.6 26.9 L38.0 37.3 L38.0 74.9 L25.6 83.0 Z" fill="#F4F6FA" />
-      </g>
-      <g clip-path="url(#hc-wings-mask)">
-        <path class="hc-wings" d="M40.9 51.7 L72.5 31.2 L70.3 40.8 L49.2 57.4 L75.7 42.3 L70.6 53.8 L40.9 73.1 Z" fill="#F4F6FA" />
-      </g>
-      <g clip-path="url(#hc-tail-mask)">
-        <path class="hc-tail" d="M59.2 64.5 L82.1 83.0 L71.5 83.0 L57.4 72.7 L66.6 83.0 L57.5 83.0 L45.9 73.1 Z" fill="#F4F6FA" />
-      </g>
-      <path class="hc-spark" d="M82.4 25.0 L78.7 34.4 L73.8 37.4 L76.4 28.7 Z" fill="#FF4E2A" />
+    <!-- Subtle architectural datum rails running edge-to-edge -->
+    <g class="hc-parallax-mid">
+      <line class="hc-datum-h" x1="0" y1="396" x2="1600" y2="396" stroke="#181D26" stroke-width="1" />
+      <line class="hc-datum-top" x1="0" y1="64" x2="1600" y2="64" stroke="#12161E" stroke-width="1" />
+      <line class="hc-datum-v" x1="560" y1="64" x2="560" y2="396" stroke="#181D26" stroke-width="1" />
     </g>
 
-    <!-- Baseline-clipped crisp Swiss wordmark lockup -->
-    <g clip-path="url(#hc-word-mask)">
-      <text
-        class="hc-title"
-        x="338"
-        y="128"
-        fill="#F4F6FA"
-        font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Inter, sans-serif"
-        font-size="56"
-        font-weight="600"
-        letter-spacing="14"
-      >KESTREL</text>
-      <text
-        class="hc-sub"
-        x="341"
-        y="168"
-        fill="#8E98AA"
-        font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
-        font-size="13.5"
-        letter-spacing="3.2"
-      >DEBIAN 13 · KDE PLASMA 6 · ANDROID 15/16+</text>
+    <!-- Sharp faceted aerodynamic slip-planes slicing full height on right half -->
+    <g class="hc-parallax-bg">
+      <polygon class="hc-plane-1" points="1040,0 1600,0 1380,460 820,460" fill="#090C12" />
+      <polygon class="hc-plane-3" points="1360,0 1600,0 1600,460 1140,460" fill="#0D1119" />
+      <polygon class="hc-plane-2" points="1296,0 1326,0 1106,460 1076,460" fill="#FF4E2A" fill-opacity="0.14" />
+      <polygon class="hc-plane-4" points="1348,0 1353,0 1133,460 1128,460" fill="#FF4E2A" fill-opacity="0.32" />
     </g>
   </svg>
 
-  <button class="replay-btn" id="hero-replay" type="button" title="Replay">
-    ↻ <span data-i18n="zh">重播</span><span data-i18n="en">Replay</span>
-  </button>
+  <!-- Foreground precision lockup aligned to page grid -->
+  <div class="cinema-inner container">
+    <svg
+      class="cinema-svg hc-parallax-fg"
+      viewBox="0 0 1040 320"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      role="img"
+      aria-label="Kestrel Brand Kinetic Mark"
+    >
+      <defs>
+        <clipPath id="hc-blade-mask">
+          <rect class="hc-m-blade" x="24" y="25" width="16" height="60" />
+        </clipPath>
+        <clipPath id="hc-wings-mask">
+          <polygon class="hc-m-wings" points="38,28 80,28 80,76 38,76" />
+        </clipPath>
+        <clipPath id="hc-tail-mask">
+          <rect class="hc-m-tail" x="44" y="62" width="40" height="24" />
+        </clipPath>
+        <clipPath id="hc-word-mask">
+          <rect x="318" y="64" width="710" height="200" />
+        </clipPath>
+      </defs>
+
+      <!-- Precision vertical datum separating mark and wordmark -->
+      <line class="hc-lock-v" x1="286" y1="54" x2="286" y2="266" stroke="#1E2430" stroke-width="1" />
+
+      <!-- Exact 4-Path Kestrel Mark at commanding hero scale -->
+      <g transform="translate(22, 32) scale(2.38)">
+        <g clip-path="url(#hc-blade-mask)">
+          <path class="hc-blade" d="M25.6 26.9 L38.0 37.3 L38.0 74.9 L25.6 83.0 Z" fill="#F4F6FA" />
+        </g>
+        <g clip-path="url(#hc-wings-mask)">
+          <path class="hc-wings" d="M40.9 51.7 L72.5 31.2 L70.3 40.8 L49.2 57.4 L75.7 42.3 L70.6 53.8 L40.9 73.1 Z" fill="#F4F6FA" />
+        </g>
+        <g clip-path="url(#hc-tail-mask)">
+          <path class="hc-tail" d="M59.2 64.5 L82.1 83.0 L71.5 83.0 L57.4 72.7 L66.6 83.0 L57.5 83.0 L45.9 73.1 Z" fill="#F4F6FA" />
+        </g>
+        <path class="hc-spark" d="M82.4 25.0 L78.7 34.4 L73.8 37.4 L76.4 28.7 Z" fill="#FF4E2A" />
+      </g>
+
+      <!-- Baseline-clipped crisp Swiss wordmark lockup -->
+      <g clip-path="url(#hc-word-mask)">
+        <text
+          class="hc-title"
+          x="334"
+          y="162"
+          fill="#F4F6FA"
+          font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Inter, sans-serif"
+          font-size="78"
+          font-weight="600"
+          letter-spacing="18"
+        >KESTREL</text>
+        <text
+          class="hc-sub"
+          x="339"
+          y="214"
+          fill="#8E98AA"
+          font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+          font-size="15.5"
+          letter-spacing="3.8"
+        >DEBIAN 13 · KDE PLASMA 6 · ANDROID 15/16+</text>
+      </g>
+    </svg>
+
+    <button class="replay-btn" id="hero-replay" type="button" title="Replay">
+      ↻ <span data-i18n="zh">重播</span><span data-i18n="en">Replay</span>
+    </button>
+  </div>
 </div>
 
 <style>
   .hero-cinema {
+    --px: 0px;
+    --py: 0px;
     position: relative;
     width: 100%;
-    border: 1px solid var(--border);
-    border-radius: 20px;
+    min-height: clamp(270px, 46vh, 450px);
+    display: flex;
+    align-items: center;
     background: #000000;
+    border-bottom: 1px solid var(--border);
     overflow: hidden;
-    margin-bottom: 36px;
+    margin-bottom: 48px;
+  }
+
+  .cinema-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .cinema-inner {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    padding-top: 28px;
+    padding-bottom: 28px;
   }
 
   .cinema-svg {
     width: 100%;
+    max-width: 1040px;
     height: auto;
     display: block;
   }
 
+  /* Restrained 3-layer optical parallax (desktop hover pointers only) */
+  .hc-parallax-bg {
+    transform: translate3d(calc(var(--px) * 1.15), calc(var(--py) * 0.75), 0);
+    will-change: transform;
+  }
+  .hc-parallax-mid {
+    transform: translate3d(calc(var(--px) * 0.45), calc(var(--py) * 0.35), 0);
+    will-change: transform;
+  }
+  .hc-parallax-fg {
+    transform: translate3d(calc(var(--px) * -0.25), calc(var(--py) * -0.2), 0);
+    will-change: transform;
+  }
+
   .replay-btn {
     position: absolute;
-    right: 14px;
-    bottom: 12px;
-    background: rgba(16, 19, 26, 0.85);
+    right: 24px;
+    bottom: 18px;
+    z-index: 3;
+    background: rgba(10, 12, 17, 0.78);
+    backdrop-filter: blur(8px);
     color: var(--text-muted);
     border: 1px solid var(--border);
     border-radius: 7px;
-    padding: 4px 10px;
+    padding: 5px 11px;
     font-size: 11px;
     font-family: var(--font-mono);
     cursor: pointer;
@@ -118,24 +180,44 @@
 
   /* One-shot razor-sharp kinetic reveal -> absolute confident stillness */
   .hc-datum-h {
-    stroke-dasharray: 870;
-    stroke-dashoffset: 870;
-    animation: hcDrawLine 0.72s cubic-bezier(0.19, 1, 0.22, 1) 0.05s forwards;
+    stroke-dasharray: 1620;
+    stroke-dashoffset: 1620;
+    animation: hcDrawLine 0.78s cubic-bezier(0.19, 1, 0.22, 1) 0.04s forwards;
+  }
+  .hc-datum-top {
+    stroke-dasharray: 1620;
+    stroke-dashoffset: 1620;
+    animation: hcDrawLine 0.78s cubic-bezier(0.19, 1, 0.22, 1) 0.10s forwards;
   }
   .hc-datum-v {
-    stroke-dasharray: 180;
-    stroke-dashoffset: 180;
+    stroke-dasharray: 340;
+    stroke-dashoffset: 340;
     animation: hcDrawLine 0.56s cubic-bezier(0.19, 1, 0.22, 1) 0.14s forwards;
+  }
+  .hc-lock-v {
+    stroke-dasharray: 220;
+    stroke-dashoffset: 220;
+    animation: hcDrawLine 0.52s cubic-bezier(0.19, 1, 0.22, 1) 0.16s forwards;
   }
   .hc-plane-1 {
     opacity: 0;
-    transform: translateX(48px);
-    animation: hcPlaneIn 0.85s cubic-bezier(0.19, 1, 0.22, 1) 0.16s forwards;
+    transform: translateX(72px);
+    animation: hcPlaneIn 0.88s cubic-bezier(0.19, 1, 0.22, 1) 0.14s forwards;
+  }
+  .hc-plane-3 {
+    opacity: 0;
+    transform: translateX(96px);
+    animation: hcPlaneIn 0.92s cubic-bezier(0.19, 1, 0.22, 1) 0.18s forwards;
   }
   .hc-plane-2 {
     opacity: 0;
-    transform: translateX(72px);
-    animation: hcPlaneIn 0.85s cubic-bezier(0.19, 1, 0.22, 1) 0.24s forwards;
+    transform: translateX(110px);
+    animation: hcPlaneIn 0.86s cubic-bezier(0.19, 1, 0.22, 1) 0.24s forwards;
+  }
+  .hc-plane-4 {
+    opacity: 0;
+    transform: translateX(124px);
+    animation: hcPlaneIn 0.86s cubic-bezier(0.19, 1, 0.22, 1) 0.30s forwards;
   }
   .hc-spark {
     transform-origin: 78.1px 31.2px;
@@ -172,13 +254,13 @@
   }
   .hc-title {
     opacity: 0;
-    transform: translateY(34px);
-    animation: hcTextUp 0.62s cubic-bezier(0.19, 1, 0.22, 1) 0.42s forwards;
+    transform: translateY(40px);
+    animation: hcTextUp 0.64s cubic-bezier(0.19, 1, 0.22, 1) 0.42s forwards;
   }
   .hc-sub {
     opacity: 0;
-    transform: translateY(20px);
-    animation: hcTextUp 0.62s cubic-bezier(0.19, 1, 0.22, 1) 0.52s forwards;
+    transform: translateY(24px);
+    animation: hcTextUp 0.64s cubic-bezier(0.19, 1, 0.22, 1) 0.52s forwards;
   }
 
   @keyframes hcDrawLine {
@@ -201,15 +283,74 @@
   @keyframes hcTextUp {
     to { opacity: 1; transform: translateY(0); }
   }
+
+  @media (max-width: 720px) {
+    .hero-cinema {
+      min-height: 210px;
+      margin-bottom: 32px;
+    }
+    .replay-btn {
+      right: 14px;
+      bottom: 10px;
+    }
+  }
 </style>
 
 <script is:inline>
-  const replay = document.getElementById('hero-replay');
-  const wrap = document.getElementById('hero-cinema');
-  replay?.addEventListener('click', () => {
-    const svg = wrap?.querySelector('svg');
-    if (!svg) return;
-    const clone = svg.cloneNode(true);
-    svg.replaceWith(clone);
-  });
+  (() => {
+    const wrap = document.getElementById('hero-cinema');
+    const replay = document.getElementById('hero-replay');
+    if (!wrap) return;
+
+    // Replay both background and foreground kinetic shutter cuts
+    replay?.addEventListener('click', () => {
+      wrap.querySelectorAll('svg').forEach((svg) => {
+        const clone = svg.cloneNode(true);
+        svg.replaceWith(clone);
+      });
+    });
+
+    // Subtle lerped mouse parallax (desktop hover devices only, respects reduced-motion)
+    const canParallax =
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!canParallax) return;
+
+    let targetX = 0;
+    let targetY = 0;
+    let curX = 0;
+    let curY = 0;
+    let rafId = 0;
+
+    const tick = () => {
+      curX += (targetX - curX) * 0.085;
+      curY += (targetY - curY) * 0.085;
+      wrap.style.setProperty('--px', `${curX.toFixed(2)}px`);
+      wrap.style.setProperty('--py', `${curY.toFixed(2)}px`);
+      if (Math.abs(targetX - curX) > 0.05 || Math.abs(targetY - curY) > 0.05) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
+      }
+    };
+
+    const schedule = () => {
+      if (!rafId) rafId = requestAnimationFrame(tick);
+    };
+
+    wrap.addEventListener('pointermove', (e) => {
+      const rect = wrap.getBoundingClientRect();
+      const nx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+      const ny = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+      targetX = nx * 16;
+      targetY = ny * 10;
+      schedule();
+    });
+
+    wrap.addEventListener('pointerleave', () => {
+      targetX = 0;
+      targetY = 0;
+      schedule();
+    });
+  })();
 </script>
