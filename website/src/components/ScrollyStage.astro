@@ -1,15 +1,20 @@
 ---
 /**
- * iQOO / Polestar-grade Sticky Scrollytelling Stage:
- * Uses ONLY the real Android 16 + KDE Plasma 6 live hardware capture (`desktop-live.png`),
- * applying smooth scroll-driven optical camera zoom & pan across 3 pinned narrative beats:
- *   Beat 01: Full-frame Debian 13 + KDE Plasma 6 Wayland overview
- *   Beat 02: Optical zoom into Adreno Turnip Vulkan 1.4 hardware acceleration
- *   Beat 03: Optical pan into native Plasma system tray (UPower battery / Brightness / NetworkManager)
+ * Flagship Sticky Scrollytelling Stage (v2 · Continuous Scroll-Scrubbed Physics):
+ * - Continuous scroll-driven 3D machined chassis entrance (tilts smoothly into head-on framing)
+ * - Optical camera zoom/pan across real Android 16 + KDE Plasma 6 live capture (`desktop-live.png`)
+ * - Precision animated vermilion optical reticle + callout tag locking onto real hardware regions
+ * - Giant architectural watermark typography gliding horizontally on scroll
  */
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
-<section class="scrolly-section" id="scrolly-stage">
+<section class="scrolly-section" id="scrolly-stage" data-chapter="01" data-chapter-zh="实机叙事" data-chapter-en="Scrolly Stage">
+  <!-- Giant scroll-driven architectural background watermark -->
+  <div class="scrolly-watermark" aria-hidden="true">
+    <span class="wm-line wm-top">PLASMA 6 · WAYLAND · ARM64 NEON · 16KB NATIVE</span>
+    <span class="wm-line wm-bot">DEBIAN 13 TRIXIE · TURNIP VULKAN 1.4 · ZERO VNC</span>
+  </div>
+
   <!-- Full-bleed diagonal vermilion slash cutting across the scrollytelling chapter -->
   <div class="scrolly-slash" aria-hidden="true"></div>
 
@@ -17,7 +22,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     <!-- Left: 3 Scroll-Triggered Narrative Beats -->
     <div class="scrolly-beats">
       <article class="beat active" data-beat="0">
-        <div class="beat-index">01 / 03</div>
+        <div class="beat-index">01 / 03 · ZERO-VNC DESKTOP</div>
         <h2 class="beat-title">
           <span data-i18n="zh">不是远程桌面，<br />是真正在手机里跑起来的 Plasma 6</span>
           <span data-i18n="en">Not remote streaming.<br />Real Plasma 6 on your silicon.</span>
@@ -36,7 +41,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       </article>
 
       <article class="beat" data-beat="1">
-        <div class="beat-index">02 / 03</div>
+        <div class="beat-index">02 / 03 · HARDWARE GPU</div>
         <h2 class="beat-title">
           <span data-i18n="zh">Turnip Vulkan 1.4<br />唤醒骁龙 Adreno 真正算力</span>
           <span data-i18n="en">Turnip Vulkan 1.4.<br />Real Adreno GPU acceleration.</span>
@@ -55,7 +60,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       </article>
 
       <article class="beat" data-beat="2">
-        <div class="beat-index">03 / 03</div>
+        <div class="beat-index">03 / 03 · NATIVE HARDWARE BRIDGE</div>
         <h2 class="beat-title">
           <span data-i18n="zh">电池、网络、亮度与电源档位，<br />全部接进 Linux 原生系统模块</span>
           <span data-i18n="en">Battery, Wi-Fi, brightness &amp; power.<br />Wired into native Linux daemons.</span>
@@ -74,29 +79,41 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       </article>
     </div>
 
-    <!-- Right: Pinned Sticky Real Hardware Viewport with Optical Camera Zoom/Pan -->
+    <!-- Right: Pinned Sticky Real Hardware Viewport with Continuous 3D Physics & Optical Reticle -->
     <div class="scrolly-visual">
       <div class="sticky-frame">
         <div class="stage-meta">
           <span class="stage-dot"></span>
-          <span class="stage-cam-label" id="scrolly-cam-label">
+          <span class="stage-cam-label">
             <span data-i18n="zh">实机直采 · vivo V2254A · Android 16</span>
             <span data-i18n="en">LIVE HARDWARE CAPTURE · ANDROID 16</span>
           </span>
+          <span class="stage-zoom-readout" id="scrolly-zoom-val">1.00×</span>
         </div>
 
-        <div class="machined-chassis">
-          <div class="camera-viewport">
-            <img
-              id="scrolly-camera-img"
-              src={`${base}/images/desktop-live.png`}
-              alt="Kestrel live KDE Plasma 6 desktop on Android 16 hardware"
-              loading="eager"
-            />
-            <!-- Precision camera reticle highlight that moves per beat -->
-            <div class="cam-hud-bar">
-              <span class="cam-step" id="scrolly-step-tag">FRAME 01 · FULL DESKTOP</span>
-              <span class="cam-progress-track"><span class="cam-progress-fill" id="scrolly-progress-fill"></span></span>
+        <div class="chassis-perspective">
+          <div class="machined-chassis" id="scrolly-chassis">
+            <div class="camera-viewport" data-beat="0">
+              <img
+                id="scrolly-camera-img"
+                src={`${base}/images/desktop-live.png`}
+                alt="Kestrel live KDE Plasma 6 desktop on Android 16 hardware"
+                loading="eager"
+              />
+
+              <!-- Precision Optical Lock-On Reticle (activates on Beat 1 & Beat 2) -->
+              <div class="optical-reticle" id="scrolly-reticle" aria-hidden="true">
+                <span class="ret-corner tl"></span>
+                <span class="ret-corner tr"></span>
+                <span class="ret-corner bl"></span>
+                <span class="ret-corner br"></span>
+                <span class="ret-label" id="scrolly-ret-label">TURNIP VK 1.4</span>
+              </div>
+
+              <div class="cam-hud-bar">
+                <span class="cam-step" id="scrolly-step-tag">FRAME 01 · FULL PLASMA 6 DESKTOP</span>
+                <span class="cam-progress-track"><span class="cam-progress-fill" id="scrolly-progress-fill"></span></span>
+              </div>
             </div>
           </div>
         </div>
@@ -107,29 +124,64 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 <style>
   .scrolly-section {
+    --sec-p: 0;
     position: relative;
-    padding: 96px 0 112px;
+    padding: 112px 0 128px;
     border-top: 1px solid var(--border);
     overflow-x: clip;
   }
 
+  .scrolly-watermark {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 48px 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 0;
+    user-select: none;
+  }
+
+  .wm-line {
+    font-family: var(--font-mono);
+    font-size: clamp(56px, 8.5vw, 128px);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+    color: transparent;
+    -webkit-text-stroke: 1px rgba(255, 255, 255, 0.045);
+    will-change: transform;
+  }
+
+  .wm-top {
+    transform: translate3d(calc(var(--sec-p) * -220px), 0, 0);
+  }
+
+  .wm-bot {
+    transform: translate3d(calc(-160px + var(--sec-p) * 220px), 0, 0);
+  }
+
   .scrolly-slash {
     position: absolute;
-    top: -40px;
-    bottom: -40px;
-    right: -8vw;
-    width: 46vw;
+    top: -60px;
+    bottom: -60px;
+    right: -10vw;
+    width: 48vw;
     background: linear-gradient(
       115deg,
       transparent 0%,
-      rgba(14, 18, 28, 0.72) 22%,
-      rgba(14, 18, 28, 0.72) 62%,
-      rgba(255, 78, 42, 0.1) 62.2%,
-      rgba(255, 78, 42, 0.1) 64.5%,
-      rgba(10, 13, 20, 0.85) 64.7%,
-      rgba(10, 13, 20, 0.85) 100%
+      rgba(13, 17, 26, 0.78) 20%,
+      rgba(13, 17, 26, 0.78) 60%,
+      rgba(255, 78, 42, 0.13) 60.2%,
+      rgba(255, 78, 42, 0.13) 62.6%,
+      rgba(255, 78, 42, 0.36) 63.1%,
+      rgba(255, 78, 42, 0.36) 63.4%,
+      rgba(9, 12, 18, 0.88) 63.6%,
+      rgba(9, 12, 18, 0.88) 100%
     );
-    transform: skewX(-16deg) translate3d(calc(var(--scroll-shift, 0px) * -0.4), 0, 0);
+    transform: skewX(-16deg) translate3d(calc(var(--scroll-shift, 0px) * -0.45), 0, 0);
     pointer-events: none;
     z-index: 0;
   }
@@ -138,7 +190,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     position: relative;
     z-index: 2;
     display: grid;
-    grid-template-columns: 0.92fr 1.18fr;
+    grid-template-columns: 0.9fr 1.2fr;
     gap: 56px;
     align-items: start;
   }
@@ -146,24 +198,30 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   .scrolly-beats {
     display: flex;
     flex-direction: column;
-    gap: 38vh;
-    padding: 12vh 0 22vh;
+    gap: 42vh;
+    padding: 14vh 0 26vh;
   }
 
   .beat {
-    opacity: 0.28;
-    transform: translateY(18px);
-    transition: opacity 0.45s cubic-bezier(0.19, 1, 0.22, 1), transform 0.45s cubic-bezier(0.19, 1, 0.22, 1);
+    opacity: 0.22;
+    transform: translateY(22px);
+    padding-left: 20px;
+    border-left: 2px solid rgba(255, 255, 255, 0.06);
+    transition: opacity 0.45s cubic-bezier(0.19, 1, 0.22, 1),
+                transform 0.45s cubic-bezier(0.19, 1, 0.22, 1),
+                border-color 0.45s ease;
+    cursor: pointer;
   }
 
   .beat.active {
     opacity: 1;
     transform: translateY(0);
+    border-left-color: var(--accent);
   }
 
   .beat-index {
     font-family: var(--font-mono);
-    font-size: 11.5px;
+    font-size: 11px;
     letter-spacing: 0.16em;
     color: var(--accent);
     margin-bottom: 14px;
@@ -174,7 +232,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     font-size: clamp(26px, 3vw, 38px);
     font-weight: 600;
     letter-spacing: -0.03em;
-    line-height: 1.16;
+    line-height: 1.15;
     color: var(--text);
   }
 
@@ -195,7 +253,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     font-family: var(--font-mono);
     font-size: 11.5px;
     color: var(--text-secondary);
-    background: rgba(14, 18, 26, 0.9);
+    background: rgba(12, 16, 24, 0.92);
     border: 1px solid var(--border-strong);
     border-radius: 7px;
     padding: 5px 10px;
@@ -203,12 +261,12 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
   .beat-pill.accent {
     color: #FF7A5C;
-    border-color: rgba(255, 78, 42, 0.4);
+    border-color: rgba(255, 78, 42, 0.45);
   }
 
   .beat-pill.mint {
     color: var(--mint);
-    border-color: rgba(46, 229, 157, 0.35);
+    border-color: rgba(46, 229, 157, 0.38);
   }
 
   .scrolly-visual {
@@ -232,6 +290,16 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     color: var(--text-muted);
   }
 
+  .stage-zoom-readout {
+    margin-left: auto;
+    color: var(--accent);
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: rgba(255, 78, 42, 0.1);
+    border: 1px solid rgba(255, 78, 42, 0.28);
+  }
+
   .stage-dot {
     width: 7px;
     height: 7px;
@@ -240,11 +308,18 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     box-shadow: 0 0 10px rgba(46, 229, 157, 0.65);
   }
 
+  .chassis-perspective {
+    perspective: 1400px;
+  }
+
   .machined-chassis {
     padding: 11px;
     border-radius: 30px;
-    background: linear-gradient(148deg, #323A4A 0%, #10131A 45%, #232A37 100%);
-    box-shadow: 0 40px 110px rgba(0, 0, 0, 0.88), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+    background: linear-gradient(148deg, #363F52 0%, #10131A 45%, #232A37 100%);
+    box-shadow: 0 44px 120px rgba(0, 0, 0, 0.9), inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+    transform-style: preserve-3d;
+    will-change: transform;
+    transition: transform 0.18s ease-out;
   }
 
   .camera-viewport {
@@ -261,19 +336,78 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     object-fit: cover;
     display: block;
     transform-origin: center center;
-    transition: transform 0.85s cubic-bezier(0.19, 1, 0.22, 1);
+    transition: transform 0.9s cubic-bezier(0.19, 1, 0.22, 1);
     will-change: transform;
   }
 
-  /* Optical camera positions per beat (all real hardware pixels, zero fake renders) */
   .camera-viewport[data-beat="0"] img {
     transform: scale(1.0) translate3d(0%, 0%, 0);
   }
   .camera-viewport[data-beat="1"] img {
-    transform: scale(1.36) translate3d(4%, 6%, 0);
+    transform: scale(1.38) translate3d(4%, 6%, 0);
   }
   .camera-viewport[data-beat="2"] img {
-    transform: scale(1.62) translate3d(-18%, -20%, 0);
+    transform: scale(1.66) translate3d(-18%, -21%, 0);
+  }
+
+  /* Precision Optical Reticle Lock-On Box */
+  .optical-reticle {
+    position: absolute;
+    left: 26%;
+    top: 22%;
+    width: 42%;
+    height: 44%;
+    opacity: 0;
+    transform: scale(1.12);
+    pointer-events: none;
+    transition: opacity 0.5s ease, transform 0.7s cubic-bezier(0.19, 1, 0.22, 1),
+                left 0.7s cubic-bezier(0.19, 1, 0.22, 1), top 0.7s cubic-bezier(0.19, 1, 0.22, 1),
+                width 0.7s cubic-bezier(0.19, 1, 0.22, 1), height 0.7s cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .camera-viewport[data-beat="1"] .optical-reticle {
+    opacity: 1;
+    transform: scale(1);
+    left: 24%;
+    top: 18%;
+    width: 48%;
+    height: 50%;
+  }
+
+  .camera-viewport[data-beat="2"] .optical-reticle {
+    opacity: 1;
+    transform: scale(1);
+    left: 52%;
+    top: 56%;
+    width: 42%;
+    height: 28%;
+  }
+
+  .ret-corner {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    border-color: var(--accent);
+    border-style: solid;
+    border-width: 0;
+  }
+  .ret-corner.tl { top: 0; left: 0; border-top-width: 2px; border-left-width: 2px; }
+  .ret-corner.tr { top: 0; right: 0; border-top-width: 2px; border-right-width: 2px; }
+  .ret-corner.bl { bottom: 0; left: 0; border-bottom-width: 2px; border-left-width: 2px; }
+  .ret-corner.br { bottom: 0; right: 0; border-bottom-width: 2px; border-right-width: 2px; }
+
+  .ret-label {
+    position: absolute;
+    top: -24px;
+    left: 0;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    color: #fff;
+    background: var(--accent);
+    padding: 2px 7px;
+    border-radius: 4px;
+    white-space: nowrap;
   }
 
   .cam-hud-bar {
@@ -287,9 +421,9 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     gap: 14px;
     padding: 8px 12px;
     border-radius: 10px;
-    background: rgba(5, 7, 11, 0.82);
+    background: rgba(5, 7, 11, 0.84);
     backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.09);
   }
 
   .cam-step {
@@ -334,39 +468,47 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       opacity: 1;
       transform: none;
     }
+    .machined-chassis {
+      transform: none !important;
+    }
   }
 </style>
 
 <script is:inline>
   (() => {
+    const section = document.getElementById('scrolly-stage');
     const beats = Array.from(document.querySelectorAll('#scrolly-stage .beat'));
     const viewport = document.querySelector('#scrolly-stage .camera-viewport');
+    const chassis = document.getElementById('scrolly-chassis');
     const stepTag = document.getElementById('scrolly-step-tag');
+    const retLabel = document.getElementById('scrolly-ret-label');
+    const zoomVal = document.getElementById('scrolly-zoom-val');
     const progressFill = document.getElementById('scrolly-progress-fill');
-    if (!beats.length || !viewport) return;
+    if (!section || !beats.length || !viewport) return;
 
-    const labels = [
-      'FRAME 01 · FULL PLASMA 6 DESKTOP',
-      'FRAME 02 · TURNIP VULKAN 1.4 HW',
-      'FRAME 03 · NATIVE LINUX HARDWARE TRAY',
+    const meta = [
+      { step: 'FRAME 01 · FULL PLASMA 6 DESKTOP', ret: 'FULL FRAME', zoom: '1.00×' },
+      { step: 'FRAME 02 · TURNIP VULKAN 1.4 HW', ret: 'ADRENO 740 · TURNIP VK 1.4', zoom: '1.38×' },
+      { step: 'FRAME 03 · NATIVE LINUX HARDWARE TRAY', ret: 'UPOWER + BRIGHTNESS + NM', zoom: '1.66×' },
     ];
 
     const activate = (idx) => {
       beats.forEach((b, i) => b.classList.toggle('active', i === idx));
       viewport.setAttribute('data-beat', String(idx));
-      if (stepTag) stepTag.textContent = labels[idx] || labels[0];
+      const m = meta[idx] || meta[0];
+      if (stepTag) stepTag.textContent = m.step;
+      if (retLabel) retLabel.textContent = m.ret;
+      if (zoomVal) zoomVal.textContent = m.zoom;
       if (progressFill) progressFill.style.width = `${((idx + 1) / beats.length) * 100}%`;
     };
 
     activate(0);
 
-    // IntersectionObserver drives smooth beat switching as user scrolls
     const io = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
           if (entry.isIntersecting) {
-            const idx = Number(entry.target.getAttribute('data-beat') || 0);
-            activate(idx);
+            activate(Number(entry.target.getAttribute('data-beat') || 0));
           }
         });
       },
@@ -377,5 +519,31 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
       io.observe(b);
       b.addEventListener('click', () => activate(Number(b.getAttribute('data-beat') || 0)));
     });
+
+    // Continuous scroll-scrubbed 3D chassis entrance & watermark parallax
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let raf = 0;
+    const updateScrollPhysics = () => {
+      raf = 0;
+      const rect = section.getBoundingClientRect();
+      const total = Math.max(1, rect.height - window.innerHeight);
+      const p = Math.min(1, Math.max(0, -rect.top / total));
+      section.style.setProperty('--sec-p', p.toFixed(4));
+
+      if (chassis && window.innerWidth > 960) {
+        // Dramatic entrance tilt that settles cleanly into flat framing as you enter the stage
+        const enter = Math.min(1, Math.max(0, (window.innerHeight * 0.85 - rect.top) / (window.innerHeight * 0.85)));
+        const rx = (1 - enter) * 11;
+        const ry = (1 - enter) * -9 + (p - 0.5) * 3.5;
+        const sc = 0.93 + enter * 0.07;
+        chassis.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) scale(${sc.toFixed(3)})`;
+      }
+    };
+
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(updateScrollPhysics);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    updateScrollPhysics();
   })();
 </script>

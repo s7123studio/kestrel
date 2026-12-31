@@ -31,8 +31,19 @@ const faqs = [
 ];
 ---
 <BaseLayout title="Kestrel — Debian 13 + KDE Plasma 6 for Android 15/16+" currentPath="/">
+  <!-- Fixed Right-Edge Chapter Telemetry Nav Rail (Desktop >= 1240px) -->
+  <nav class="chapter-rail" id="chapter-rail" aria-label="Chapter Navigation">
+    <a href="#ch-hero" class="ch-dot active" data-target="ch-hero"><span class="ch-num">00</span><span class="ch-lbl" data-i18n="zh">首屏</span><span class="ch-lbl" data-i18n="en">Hero</span></a>
+    <a href="#scrolly-stage" class="ch-dot" data-target="scrolly-stage"><span class="ch-num">01</span><span class="ch-lbl" data-i18n="zh">实机叙事</span><span class="ch-lbl" data-i18n="en">Story</span></a>
+    <a href="#ch-manifesto" class="ch-dot" data-target="ch-manifesto"><span class="ch-num">02</span><span class="ch-lbl" data-i18n="zh">性能宣言</span><span class="ch-lbl" data-i18n="en">Specs</span></a>
+    <a href="#ch-gallery" class="ch-dot" data-target="ch-gallery"><span class="ch-num">03</span><span class="ch-lbl" data-i18n="zh">真机画廊</span><span class="ch-lbl" data-i18n="en">Gallery</span></a>
+    <a href="#ch-bento" class="ch-dot" data-target="ch-bento"><span class="ch-num">04</span><span class="ch-lbl" data-i18n="zh">交互体验</span><span class="ch-lbl" data-i18n="en">Flow</span></a>
+    <a href="#ch-bridge" class="ch-dot" data-target="ch-bridge"><span class="ch-num">05</span><span class="ch-lbl" data-i18n="zh">硬件直通</span><span class="ch-lbl" data-i18n="en">Bridge</span></a>
+    <a href="#ch-pipeline" class="ch-dot" data-target="ch-pipeline"><span class="ch-num">06</span><span class="ch-lbl" data-i18n="zh">渲染管线</span><span class="ch-lbl" data-i18n="en">NEON</span></a>
+  </nav>
+
   <!-- Hero -->
-  <section class="hero-section">
+  <section class="hero-section" id="ch-hero">
     <HeroBrandCinema />
     <div class="container">
       <div class="hero-grid">
@@ -77,27 +88,32 @@ const faqs = [
           </div>
         </div>
 
-        <!-- Tabular Engineering Metrics Rail -->
-        <div class="metrics-rail">
-          <div class="metric-item">
-            <span class="m-num">16 KB</span>
-            <span class="m-label" data-i18n="zh">Android 15/16 原生页对齐</span>
-            <span class="m-label" data-i18n="en">Native ELF Page Alignment</span>
+        <!-- Live System Architecture Telemetry Readout (zero repetition with Spec Manifesto) -->
+        <div class="arch-readout">
+          <div class="ar-head">
+            <span class="ar-dot"></span>
+            <span class="ar-title">SYSTEM SPECIFICATION · ARM64</span>
+            <span class="ar-badge">GPLv3</span>
           </div>
-          <div class="metric-item">
-            <span class="m-num">4 px/cyc</span>
-            <span class="m-label" data-i18n="zh">Rust ARM64 NEON 渲染</span>
-            <span class="m-label" data-i18n="en">Rust ARM64 NEON Blitter</span>
+          <div class="ar-row">
+            <span class="ar-k">BASE OS</span>
+            <span class="ar-v">Debian 13 (Trixie, ARM64)</span>
           </div>
-          <div class="metric-item">
-            <span class="m-num">&lt; 30 ms</span>
-            <span class="m-label" data-i18n="zh">防积压低延迟音频同步</span>
-            <span class="m-label" data-i18n="en">Lip-Sync Audio Pipeline</span>
+          <div class="ar-row">
+            <span class="ar-k">DESKTOP</span>
+            <span class="ar-v">KDE Plasma 6.3.6 Wayland</span>
           </div>
-          <div class="metric-item">
-            <span class="m-num">0.0%</span>
-            <span class="m-label" data-i18n="zh">POSIX 冻结后台 CPU 占用</span>
-            <span class="m-label" data-i18n="en">Frozen Background CPU</span>
+          <div class="ar-row">
+            <span class="ar-k">GRAPHICS</span>
+            <span class="ar-v">Adreno Turnip Vulkan 1.4 + Zink</span>
+          </div>
+          <div class="ar-row">
+            <span class="ar-k">PRIVILEGE</span>
+            <span class="ar-v">ADB-First · Zero Root Required</span>
+          </div>
+          <div class="ar-row">
+            <span class="ar-k">CN MIRROR</span>
+            <span class="ar-v" style="color: var(--mint);">kestrel.s7123.xyz · ONLINE</span>
           </div>
         </div>
       </div>
@@ -108,34 +124,34 @@ const faqs = [
   <ScrollyStage />
 
   <!-- Full-Bleed Architectural Spec Manifesto (iQOO-inspired Kinetic Typographic Impact) -->
-  <section class="spec-manifesto-band">
+  <section class="spec-manifesto-band" id="ch-manifesto">
     <div class="manifesto-slash" aria-hidden="true"></div>
     <div class="container manifesto-inner reveal">
       <div class="section-label">PERFORMANCE MANIFESTO · ZERO COMPROMISE</div>
       <div class="manifesto-grid">
         <div class="mf-stat">
-          <div class="mf-num">16<span>KB</span></div>
+          <div class="mf-num"><em class="count-up" data-target="16" data-decimals="0">16</em><span>KB</span></div>
           <div class="mf-title" data-i18n="zh">原生内存页对齐</div>
           <div class="mf-title" data-i18n="en">Native ELF Alignment</div>
           <p class="mf-sub" data-i18n="zh">全栈 Rust &amp; C 原生库通过 Android 15/16 16KB 门禁校验</p>
           <p class="mf-sub" data-i18n="en">Every ARM64 binary passes Android 15/16 16KB PT_LOAD gate</p>
         </div>
         <div class="mf-stat">
-          <div class="mf-num">4<span>px/cyc</span></div>
+          <div class="mf-num"><em class="count-up" data-target="4" data-decimals="0">4</em><span>px/cyc</span></div>
           <div class="mf-title" data-i18n="zh">NEON 共享内存直出</div>
           <div class="mf-title" data-i18n="en">ARM64 NEON Blitter</div>
           <p class="mf-sub" data-i18n="zh">跳过 VNC 编解码，直接将桌面像素刷入 Android SurfaceView</p>
           <p class="mf-sub" data-i18n="en">Zero VNC encode/decode—raw shared-memory frames straight to display</p>
         </div>
         <div class="mf-stat">
-          <div class="mf-num">&lt;30<span>ms</span></div>
+          <div class="mf-num">&lt;<em class="count-up" data-target="30" data-decimals="0">30</em><span>ms</span></div>
           <div class="mf-title" data-i18n="zh">低延迟画音同步</div>
           <div class="mf-title" data-i18n="en">Lip-Sync Audio</div>
           <p class="mf-sub" data-i18n="zh">PulseAudio 环形防积压音频流对接 Android AudioFocus</p>
           <p class="mf-sub" data-i18n="en">Drift-guarded PulseAudio ring buffer bound to Android AudioFocus</p>
         </div>
         <div class="mf-stat">
-          <div class="mf-num">0.0<span>%</span></div>
+          <div class="mf-num"><em class="count-up" data-target="0" data-decimals="1">0.0</em><span>%</span></div>
           <div class="mf-title" data-i18n="zh">后台热冻结功耗</div>
           <div class="mf-title" data-i18n="en">Frozen Background CPU</div>
           <p class="mf-sub" data-i18n="zh">切后台 POSIX 进程树整体挂起，切回瞬间毫秒恢复工作现场</p>
@@ -146,7 +162,7 @@ const faqs = [
   </section>
 
   <!-- 01 · Live Device Capture & Exclusive Wallpaper Gallery -->
-  <section class="section">
+  <section class="section" id="ch-gallery">
     <div class="container">
       <div class="section-head">
         <div>
@@ -168,7 +184,7 @@ const faqs = [
   </section>
 
   <!-- 02 · Interactive Bento Engineering Matrix -->
-  <section class="section">
+  <section class="section" id="ch-bento">
     <div class="container">
       <div class="section-head">
         <div>
@@ -190,7 +206,7 @@ const faqs = [
   </section>
 
   <!-- 03 · Interactive Hardware Bridge -->
-  <section class="section">
+  <section class="section" id="ch-bridge">
     <div class="container">
       <div class="section-head">
         <div>
@@ -213,8 +229,20 @@ const faqs = [
     </div>
   </section>
 
+  <!-- Scroll-Driven Kinetic Typographic Ribbon -->
+  <div class="kinetic-ribbon" aria-hidden="true">
+    <div class="ribbon-track">
+      <span>RUST ARM64 NEON</span><span class="r-dot">◆</span>
+      <span>ZERO-VNC SHARED MEMORY</span><span class="r-dot">◆</span>
+      <span>16KB ELF ALIGNED</span><span class="r-dot">◆</span>
+      <span>TURNIP VULKAN 1.4</span><span class="r-dot">◆</span>
+      <span>POSIX SMART FREEZE</span><span class="r-dot">◆</span>
+      <span>NATIVE D-BUS HARDWARE BRIDGE</span>
+    </div>
+  </div>
+
   <!-- 04 · Zero-VNC Pipeline -->
-  <section class="section">
+  <section class="section" id="ch-pipeline">
     <div class="container">
       <div class="section-head">
         <div>
@@ -380,33 +408,178 @@ const faqs = [
     background: rgba(0, 0, 0, 0.14);
   }
 
-  .metrics-rail {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-  }
-
-  .metric-item {
-    background: #080A0F;
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 16px 18px;
+  /* Fixed Right-Edge Chapter Telemetry Nav Rail */
+  .chapter-rail {
+    position: fixed;
+    right: 22px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 60;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 10px;
+    padding: 12px 10px;
+    border-radius: 14px;
+    background: rgba(6, 8, 12, 0.72);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.07);
   }
 
-  .m-num {
+  .ch-dot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     font-family: var(--font-mono);
-    font-size: 20px;
-    font-weight: 600;
-    color: var(--text);
-    letter-spacing: -0.02em;
+    font-size: 10.5px;
+    color: var(--text-muted);
+    transition: color 0.18s ease;
   }
 
-  .m-label {
-    font-size: 12px;
+  .ch-dot::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.18);
+    transition: background-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .ch-dot:hover {
+    color: var(--text);
+  }
+
+  .ch-dot.active {
+    color: var(--text);
+  }
+
+  .ch-dot.active::before {
+    background: var(--accent);
+    transform: scale(1.35);
+    box-shadow: 0 0 10px rgba(255, 78, 42, 0.7);
+  }
+
+  .ch-num {
+    opacity: 0.65;
+  }
+
+  @media (max-width: 1280px) {
+    .chapter-rail {
+      display: none;
+    }
+  }
+
+  /* Hero Live System Architecture Readout */
+  .arch-readout {
+    background: #07090E;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+
+  .ar-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
     color: var(--text-muted);
+  }
+
+  .ar-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+
+  .ar-badge {
+    margin-left: auto;
+    color: var(--text-secondary);
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+    padding: 1px 6px;
+    font-size: 10px;
+  }
+
+  .ar-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    font-size: 12.5px;
+  }
+
+  .ar-k {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--text-muted);
+    letter-spacing: 0.06em;
+  }
+
+  .ar-v {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--text);
+    text-align: right;
+  }
+
+  /* Scroll-Driven Kinetic Typographic Ribbon */
+  .kinetic-ribbon {
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: #05070B;
+    padding: 18px 0;
+    overflow: hidden;
+    user-select: none;
+  }
+
+  .ribbon-track {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    white-space: nowrap;
+    font-family: var(--font-mono);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    color: rgba(244, 246, 250, 0.34);
+    transform: translate3d(calc(-140px + var(--scroll-shift, 0px) * -1.4), 0, 0);
+    will-change: transform;
+  }
+
+  .r-dot {
+    color: var(--accent);
+    font-size: 10px;
+  }
+
+  .mf-num em {
+    font-style: normal;
+  }
+
+  /* Restrained Cursor Spotlight on .card elements */
+  :global(.card) {
+    position: relative;
+    overflow: hidden;
+  }
+
+  :global(.card::after) {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(320px circle at var(--mx, -200px) var(--my, -200px), rgba(255, 78, 42, 0.09), transparent 60%);
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    pointer-events: none;
+  }
+
+  :global(.card:hover::after) {
+    opacity: 1;
   }
 
   .faq-list {
@@ -628,6 +801,75 @@ const faqs = [
     };
     window.addEventListener('scroll', onScroll, { passive: true });
     onScroll();
+  })();
+
+  // Chapter Telemetry Nav Rail active-section tracker
+  (() => {
+    const dots = Array.from(document.querySelectorAll('#chapter-rail .ch-dot'));
+    if (!dots.length) return;
+    const sections = dots
+      .map((d) => document.getElementById(d.getAttribute('data-target') || ''))
+      .filter(Boolean);
+
+    const setActive = (id) => {
+      dots.forEach((d) => d.classList.toggle('active', d.getAttribute('data-target') === id));
+    };
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) setActive(entry.target.id);
+        });
+      },
+      { rootMargin: '-35% 0px -45% 0px', threshold: 0.05 },
+    );
+    sections.forEach((sec) => io.observe(sec));
+  })();
+
+  // Spec Manifesto animated count-up numerals on first reveal
+  (() => {
+    const nums = Array.from(document.querySelectorAll('.count-up'));
+    if (!nums.length) return;
+    const runCount = (el) => {
+      if (el.dataset.counted) return;
+      el.dataset.counted = '1';
+      const target = Number(el.dataset.target || 0);
+      const dec = Number(el.dataset.decimals || 0);
+      if (target === 0) {
+        el.textContent = (0).toFixed(dec);
+        return;
+      }
+      const start = performance.now();
+      const dur = 760;
+      const step = (now) => {
+        const t = Math.min(1, (now - start) / dur);
+        const eased = 1 - Math.pow(1 - t, 3);
+        el.textContent = (target * eased).toFixed(dec);
+        if (t < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((e) => {
+          if (e.isIntersecting) runCount(e.target);
+        });
+      },
+      { threshold: 0.35 },
+    );
+    nums.forEach((n) => io.observe(n));
+  })();
+
+  // Linear-style restrained cursor spotlight on .card elements
+  (() => {
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    document.querySelectorAll('.card').forEach((card) => {
+      card.addEventListener('pointermove', (e) => {
+        const r = card.getBoundingClientRect();
+        card.style.setProperty('--mx', `${(e.clientX - r.left).toFixed(1)}px`);
+        card.style.setProperty('--my', `${(e.clientY - r.top).toFixed(1)}px`);
+      });
+    });
   })();
 
   // Dual-line release lookup: China NVMe mirror first, GitHub API fallback
