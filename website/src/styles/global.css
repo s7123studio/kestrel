@@ -365,10 +365,61 @@ pre.code {
     grid-template-columns: 1fr;
   }
   .section {
-    padding: 72px 0;
+    padding: 68px 0;
+  }
+  .section-head {
+    margin-bottom: 28px;
   }
   .nav-links {
     gap: 16px;
     font-size: 12.5px;
+  }
+}
+
+@media (max-width: 640px) {
+  html, body {
+    overflow-x: clip;
+  }
+  .container {
+    padding: 0 16px;
+  }
+  .nav-inner {
+    height: 56px;
+    gap: 10px;
+  }
+  .nav-brand {
+    font-size: 13px;
+    gap: 7px;
+  }
+  .nav-links {
+    gap: 12px;
+    font-size: 12px;
+  }
+  .nav-actions a {
+    display: none;
+  }
+  .section {
+    padding: 52px 0;
+  }
+  .section-title {
+    font-size: clamp(24px, 6.8vw, 32px);
+  }
+  .section-desc {
+    font-size: 14px;
+  }
+  .card {
+    padding: 20px;
+    border-radius: 14px;
+  }
+  .btn {
+    padding: 11px 16px;
+    font-size: 13.5px;
+  }
+  .footer {
+    padding: 44px 0 56px;
+  }
+  .footer-links {
+    flex-wrap: wrap;
+    gap: 16px;
   }
 }

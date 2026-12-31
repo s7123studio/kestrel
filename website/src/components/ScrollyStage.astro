@@ -451,25 +451,59 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   }
 
   @media (max-width: 960px) {
+    .scrolly-section {
+      padding: 64px 0 76px;
+    }
     .scrolly-grid {
       grid-template-columns: 1fr;
-      gap: 32px;
+      gap: 28px;
     }
     .scrolly-visual {
-      position: relative;
-      top: 0;
+      position: sticky;
+      top: 66px;
+      z-index: 15;
       order: -1;
+      background: rgba(0, 0, 0, 0.88);
+      backdrop-filter: blur(12px);
+      padding: 8px 0 12px;
     }
     .scrolly-beats {
-      gap: 36px;
-      padding: 0;
+      gap: 28px;
+      padding: 8px 0 16px;
     }
     .beat {
-      opacity: 1;
+      opacity: 0.72;
       transform: none;
+      padding-left: 14px;
+    }
+    .beat.active {
+      opacity: 1;
     }
     .machined-chassis {
       transform: none !important;
+      padding: 7px;
+      border-radius: 20px;
+    }
+    .camera-viewport {
+      border-radius: 14px;
+    }
+    .cam-hud-bar {
+      left: 8px;
+      right: 8px;
+      bottom: 8px;
+      padding: 6px 10px;
+      gap: 8px;
+    }
+    .cam-step {
+      font-size: 9.5px;
+    }
+    .ret-label {
+      font-size: 8.5px;
+      top: -20px;
+      padding: 1px 5px;
+    }
+    .wm-line {
+      font-size: 48px;
     }
   }
 </style>
