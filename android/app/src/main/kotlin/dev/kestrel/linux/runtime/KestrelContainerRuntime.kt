@@ -539,19 +539,47 @@ class KestrelContainerRuntime(
             File(aptConfD, "99kestrel-proxy").delete()
         }
 
-        // Write Chromium PRoot wrapper (/usr/local/bin/chromium) with zero-crash --no-sandbox --disable-dev-shm-usage & proxy sync
+        // Write Chromium PRoot wrapper (/usr/local/bin/chromium) with writable TMPDIR, clean flags (no unsupported --disable-gpu-sandbox banner), & proxy sync
         val proxyFlag = if (enabled) "--proxy-server=\"http://$host:$port\"" else ""
         val usrLocalBinChr = File(rootfsDir, "usr/local/bin").apply { mkdirs() }
         File(usrLocalBinChr, "chromium").apply {
             writeText(
                 """
                 #!/bin/bash
+                export TMPDIR="${'$'}{HOME:-/home}/.cache/kestrel-tmp"
+                mkdir -p "${'$'}TMPDIR"
                 export LIBGL_ALWAYS_SOFTWARE=1
                 unset MESA_LOADER_DRIVER_OVERRIDE GALLIUM_DRIVER
-                exec /usr/bin/chromium --no-sandbox --disable-dev-shm-usage --disable-gpu-sandbox --disable-setuid-sandbox --no-first-run --lang=zh-CN $proxyFlag "${'$'}@"
+                exec /usr/bin/chromium --no-sandbox --disable-dev-shm-usage --no-first-run --test-type --lang=zh-CN $proxyFlag "${'$'}@"
                 """.trimIndent() + "\n",
             )
             setExecutable(true, false)
+        }
+        // High-priority XDG override (/usr/local/share/applications/chromium.desktop) works even on fresh installs
+        // before apt-get installs chromium, and survives apt upgrades without being overwritten.
+        val localAppsDir = File(rootfsDir, "usr/local/share/applications").apply { mkdirs() }
+        File(localAppsDir, "chromium.desktop").apply {
+            writeText(
+                """
+                [Desktop Entry]
+                Version=1.0
+                Name=Chromium Web Browser
+                Name[zh_CN]=Chromium 浏览器
+                GenericName=Web Browser
+                GenericName[zh_CN]=网页浏览器
+                Comment=Access the Internet
+                Comment[zh_CN]=访问互联网
+                Exec=/usr/local/bin/chromium %U
+                Terminal=false
+                X-MultipleArgs=false
+                Type=Application
+                Icon=chromium
+                Categories=Network;WebBrowser;
+                MimeType=text/html;text/xml;application/xhtml_xml;x-scheme-handler/http;x-scheme-handler/https;
+                StartupNotify=true
+                """.trimIndent() + "\n",
+            )
+            setReadable(true, false)
         }
         val chrDesktop = File(rootfsDir, "usr/share/applications/chromium.desktop")
         if (chrDesktop.exists()) {
@@ -1410,6 +1438,7 @@ class KestrelContainerRuntime(
                 export XDG_CONFIG_HOME=/home/.config
                 export XDG_DATA_HOME=/home/.local/share
                 export XDG_CACHE_HOME=/home/.cache
+                export TMPDIR=/home/.cache/kestrel-tmp
                 export XDG_DATA_DIRS=/usr/share/kestrel:/usr/local/share:/usr/share
                 # Upgrade-safe XDG Cascade: /etc/xdg/kestrel (Kestrel defaults) -> /etc/xdg (Debian/KDE) -> /home/.config (User overrides)
                 export XDG_CONFIG_DIRS=/etc/xdg/kestrel:/etc/xdg
@@ -1418,8 +1447,8 @@ class KestrelContainerRuntime(
                 export GTK_THEME=Breeze-Dark
                 export QT_LOGGING_RULES="*.debug=false;qt.qpa.*=false;kf.*=false"
 
-                mkdir -p /run/kestrel/fb /tmp/.X11-unix "${'$'}XDG_CONFIG_HOME" "${'$'}XDG_DATA_HOME" "${'$'}XDG_CACHE_HOME"
-                chmod 1777 /tmp/.X11-unix 2>/dev/null || true
+                mkdir -p /run/kestrel/fb /tmp/.X11-unix "${'$'}XDG_CONFIG_HOME" "${'$'}XDG_DATA_HOME" "${'$'}XDG_CACHE_HOME" "${'$'}TMPDIR"
+                chmod 1777 /tmp /tmp/.X11-unix 2>/dev/null || true
                 [ -s /etc/machine-id ] || dbus-uuidgen > /etc/machine-id 2>/dev/null || echo "0123456789abcdef0123456789abcdef" > /etc/machine-id
 
                 for proc in "Xvfb :0" "kwin_wayland" "plasmashell" "kded6" "org_kde_powerdevil" "kestrel-hwbridge-dbus" "kestrel-brightness-dbus" "kactivitymanagerd" "konsole" "dolphin" "kestrel-xinputd" "dbus-daemon"; do
