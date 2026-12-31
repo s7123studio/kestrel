@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HeroBrandCinema from '../components/HeroBrandCinema.astro';
+import ScrollyStage from '../components/ScrollyStage.astro';
 import DeviceShowcase from '../components/DeviceShowcase.astro';
 import BentoShowcase from '../components/BentoShowcase.astro';
 import HardwareBridgeDiagram from '../components/HardwareBridgeDiagram.astro';
@@ -98,6 +99,47 @@ const faqs = [
             <span class="m-label" data-i18n="zh">POSIX 冻结后台 CPU 占用</span>
             <span class="m-label" data-i18n="en">Frozen Background CPU</span>
           </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sticky Cinematic Scrollytelling Stage (Real Hardware Capture Optical Pan/Zoom) -->
+  <ScrollyStage />
+
+  <!-- Full-Bleed Architectural Spec Manifesto (iQOO-inspired Kinetic Typographic Impact) -->
+  <section class="spec-manifesto-band">
+    <div class="manifesto-slash" aria-hidden="true"></div>
+    <div class="container manifesto-inner reveal">
+      <div class="section-label">PERFORMANCE MANIFESTO · ZERO COMPROMISE</div>
+      <div class="manifesto-grid">
+        <div class="mf-stat">
+          <div class="mf-num">16<span>KB</span></div>
+          <div class="mf-title" data-i18n="zh">原生内存页对齐</div>
+          <div class="mf-title" data-i18n="en">Native ELF Alignment</div>
+          <p class="mf-sub" data-i18n="zh">全栈 Rust &amp; C 原生库通过 Android 15/16 16KB 门禁校验</p>
+          <p class="mf-sub" data-i18n="en">Every ARM64 binary passes Android 15/16 16KB PT_LOAD gate</p>
+        </div>
+        <div class="mf-stat">
+          <div class="mf-num">4<span>px/cyc</span></div>
+          <div class="mf-title" data-i18n="zh">NEON 共享内存直出</div>
+          <div class="mf-title" data-i18n="en">ARM64 NEON Blitter</div>
+          <p class="mf-sub" data-i18n="zh">跳过 VNC 编解码，直接将桌面像素刷入 Android SurfaceView</p>
+          <p class="mf-sub" data-i18n="en">Zero VNC encode/decode—raw shared-memory frames straight to display</p>
+        </div>
+        <div class="mf-stat">
+          <div class="mf-num">&lt;30<span>ms</span></div>
+          <div class="mf-title" data-i18n="zh">低延迟画音同步</div>
+          <div class="mf-title" data-i18n="en">Lip-Sync Audio</div>
+          <p class="mf-sub" data-i18n="zh">PulseAudio 环形防积压音频流对接 Android AudioFocus</p>
+          <p class="mf-sub" data-i18n="en">Drift-guarded PulseAudio ring buffer bound to Android AudioFocus</p>
+        </div>
+        <div class="mf-stat">
+          <div class="mf-num">0.0<span>%</span></div>
+          <div class="mf-title" data-i18n="zh">后台热冻结功耗</div>
+          <div class="mf-title" data-i18n="en">Frozen Background CPU</div>
+          <p class="mf-sub" data-i18n="zh">切后台 POSIX 进程树整体挂起，切回瞬间毫秒恢复工作现场</p>
+          <p class="mf-sub" data-i18n="en">POSIX process tree freezes cleanly off-screen and resumes instantaneously</p>
         </div>
       </div>
     </div>
@@ -253,6 +295,47 @@ const faqs = [
       </div>
     </div>
   </section>
+
+  <!-- Full-Bleed Kinetic Finale Curtain -->
+  <section class="finale-curtain">
+    <div class="finale-wings" aria-hidden="true"></div>
+    <div class="container finale-inner reveal">
+      <svg class="finale-mark" viewBox="0 0 108 108" fill="none" aria-hidden="true">
+        <path d="M25.6 26.9 L38.0 37.3 L38.0 74.9 L25.6 83.0 Z" fill="#F4F6FA" />
+        <path d="M40.9 51.7 L72.5 31.2 L70.3 40.8 L49.2 57.4 L75.7 42.3 L70.6 53.8 L40.9 73.1 Z" fill="#F4F6FA" />
+        <path d="M59.2 64.5 L82.1 83.0 L71.5 83.0 L57.4 72.7 L66.6 83.0 L57.5 83.0 L45.9 73.1 Z" fill="#F4F6FA" />
+        <path d="M82.4 25.0 L78.7 34.4 L73.8 37.4 L76.4 28.7 Z" fill="#FF4E2A" />
+      </svg>
+      <div class="section-label">KESTREL OS · GPLv3 OPEN SOURCE</div>
+      <h2 class="finale-title">
+        <span data-i18n="zh">让你的手机，长出第二套完整系统。</span>
+        <span data-i18n="en">Give your phone a second complete OS.</span>
+      </h2>
+      <p class="finale-desc" data-i18n="zh">
+        内置 Debian 13 (Trixie, ARM64) 基础镜像，免 Root 开箱即用，国内节点极速直链下载。
+      </p>
+      <p class="finale-desc" data-i18n="en">
+        Self-contained Debian 13 (Trixie, ARM64) bundle inside the APK. Zero root required.
+      </p>
+      <div class="finale-cta">
+        <a
+          id="download-apk-btn-bottom"
+          href="https://github.com/s7123studio/kestrel/releases/latest"
+          target="_blank"
+          rel="noreferrer"
+          class="btn btn-primary"
+        >
+          <span data-i18n="zh">立即下载 Kestrel APK</span>
+          <span data-i18n="en">Download Kestrel APK</span>
+          <span id="release-ver-bottom" class="ver-pill">v1.0.4</span>
+        </a>
+        <a href={`${base}/devices`} class="btn btn-ghost">
+          <span data-i18n="zh">查看实机兼容列表</span>
+          <span data-i18n="en">View Device Matrix</span>
+        </a>
+      </div>
+    </div>
+  </section>
 </BaseLayout>
 
 <style>
@@ -381,10 +464,172 @@ const faqs = [
     .hero-grid {
       grid-template-columns: 1fr;
     }
+    .manifesto-grid {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .manifesto-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* Full-Bleed Architectural Spec Manifesto */
+  .spec-manifesto-band {
+    position: relative;
+    padding: 88px 0;
+    background: #040508;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .manifesto-slash {
+    position: absolute;
+    inset: -20px -10vw;
+    background: linear-gradient(
+      118deg,
+      transparent 0%,
+      transparent 38%,
+      rgba(13, 17, 26, 0.9) 38.2%,
+      rgba(13, 17, 26, 0.9) 62%,
+      rgba(255, 78, 42, 0.14) 62.1%,
+      rgba(255, 78, 42, 0.14) 63.4%,
+      rgba(255, 78, 42, 0.34) 63.9%,
+      rgba(255, 78, 42, 0.34) 64.2%,
+      transparent 64.4%
+    );
+    transform: translate3d(calc(var(--scroll-shift, 0px) * 0.35), 0, 0);
+    pointer-events: none;
+  }
+
+  .manifesto-inner {
+    position: relative;
+    z-index: 2;
+  }
+
+  .manifesto-grid {
+    margin-top: 28px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 24px;
+  }
+
+  .mf-stat {
+    padding-left: 20px;
+    border-left: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .mf-num {
+    font-family: var(--font-mono);
+    font-size: clamp(38px, 4.6vw, 58px);
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    line-height: 1.05;
+    color: var(--text);
+    margin-bottom: 12px;
+  }
+
+  .mf-num span {
+    font-size: 0.44em;
+    color: var(--accent);
+    margin-left: 3px;
+    letter-spacing: 0.02em;
+  }
+
+  .mf-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 6px;
+  }
+
+  .mf-sub {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--text-muted);
+  }
+
+  /* Full-Bleed Kinetic Finale Curtain */
+  .finale-curtain {
+    position: relative;
+    padding: 112px 0 124px;
+    background: #000000;
+    border-top: 1px solid var(--border);
+    overflow: hidden;
+  }
+
+  .finale-wings {
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(122deg, rgba(12, 16, 24, 0.92) 0%, rgba(12, 16, 24, 0.92) 26%, transparent 26.2%),
+      linear-gradient(122deg, transparent 70%, rgba(255, 78, 42, 0.12) 70.2%, rgba(255, 78, 42, 0.12) 72.5%, rgba(12, 16, 24, 0.92) 72.7%, rgba(12, 16, 24, 0.92) 100%);
+    transform: translate3d(calc(var(--scroll-shift, 0px) * -0.22), 0, 0);
+    pointer-events: none;
+  }
+
+  .finale-inner {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .finale-mark {
+    width: 68px;
+    height: 68px;
+    margin-bottom: 20px;
+  }
+
+  .finale-title {
+    margin: 8px 0 14px;
+    font-size: clamp(30px, 4.4vw, 52px);
+    font-weight: 600;
+    letter-spacing: -0.032em;
+    line-height: 1.12;
+  }
+
+  .finale-desc {
+    margin: 0 0 32px;
+    font-size: 15.5px;
+    color: var(--text-secondary);
+    max-width: 560px;
+    line-height: 1.7;
+  }
+
+  .finale-cta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 12px;
   }
 </style>
 
 <script is:inline>
+  // Smooth scroll-driven diagonal wing shift across chapters (GPU-only CSS custom property)
+  (() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    let ticking = false;
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(() => {
+        const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+        const p = window.scrollY / max;
+        const shift = (p - 0.5) * 140;
+        document.documentElement.style.setProperty('--scroll-shift', `${shift.toFixed(1)}px`);
+        ticking = false;
+      });
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  })();
+
   // Dual-line release lookup: China NVMe mirror first, GitHub API fallback
   (async () => {
     const endpoints = [
@@ -397,11 +642,17 @@ const faqs = [
         if (!res.ok) continue;
         const rel = await res.json();
         if (!rel || !rel.tag_name) continue;
-        const verEl = document.getElementById('release-ver');
-        const btnEl = document.getElementById('download-apk-btn');
-        if (verEl) verEl.textContent = rel.tag_name;
+        ['release-ver', 'release-ver-bottom'].forEach((id) => {
+          const el = document.getElementById(id);
+          if (el) el.textContent = rel.tag_name;
+        });
         const apk = (rel.assets || []).find((a) => a.name && a.name.endsWith('.apk'));
-        if (apk && btnEl) btnEl.setAttribute('href', apk.browser_download_url);
+        if (apk) {
+          ['download-apk-btn', 'download-apk-btn-bottom'].forEach((id) => {
+            const btn = document.getElementById(id);
+            if (btn) btn.setAttribute('href', apk.browser_download_url);
+          });
+        }
         return;
       } catch (_) {}
     }

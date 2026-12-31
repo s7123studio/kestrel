@@ -1,0 +1,381 @@
+---
+/**
+ * iQOO / Polestar-grade Sticky Scrollytelling Stage:
+ * Uses ONLY the real Android 16 + KDE Plasma 6 live hardware capture (`desktop-live.png`),
+ * applying smooth scroll-driven optical camera zoom & pan across 3 pinned narrative beats:
+ *   Beat 01: Full-frame Debian 13 + KDE Plasma 6 Wayland overview
+ *   Beat 02: Optical zoom into Adreno Turnip Vulkan 1.4 hardware acceleration
+ *   Beat 03: Optical pan into native Plasma system tray (UPower battery / Brightness / NetworkManager)
+ */
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+---
+<section class="scrolly-section" id="scrolly-stage">
+  <!-- Full-bleed diagonal vermilion slash cutting across the scrollytelling chapter -->
+  <div class="scrolly-slash" aria-hidden="true"></div>
+
+  <div class="container scrolly-grid">
+    <!-- Left: 3 Scroll-Triggered Narrative Beats -->
+    <div class="scrolly-beats">
+      <article class="beat active" data-beat="0">
+        <div class="beat-index">01 / 03</div>
+        <h2 class="beat-title">
+          <span data-i18n="zh">不是远程桌面，<br />是真正在手机里跑起来的 Plasma 6</span>
+          <span data-i18n="en">Not remote streaming.<br />Real Plasma 6 on your silicon.</span>
+        </h2>
+        <p class="beat-desc" data-i18n="zh">
+          零 VNC 压缩、零网页串流。Rust 编写的 ARM64 NEON 帧合成引擎直接把 Debian 13 共享内存帧零拷贝送达 Android SurfaceView，120Hz 触控直出。
+        </p>
+        <p class="beat-desc" data-i18n="en">
+          Zero VNC compression, zero browser streaming. Our Rust ARM64 NEON blitter delivers Debian 13 shared-memory frames straight to Android SurfaceView.
+        </p>
+        <div class="beat-spec-row">
+          <span class="beat-pill">Debian 13 Trixie</span>
+          <span class="beat-pill">KDE Plasma 6.3</span>
+          <span class="beat-pill">Zero-VNC NEON</span>
+        </div>
+      </article>
+
+      <article class="beat" data-beat="1">
+        <div class="beat-index">02 / 03</div>
+        <h2 class="beat-title">
+          <span data-i18n="zh">Turnip Vulkan 1.4<br />唤醒骁龙 Adreno 真正算力</span>
+          <span data-i18n="en">Turnip Vulkan 1.4.<br />Real Adreno GPU acceleration.</span>
+        </h2>
+        <p class="beat-desc" data-i18n="zh">
+          免 Root 直通 KGSL 与 Mesa Turnip + Zink 图形栈，窗口合成、Chromium 网页与视频播放不再被纯软件渲染拖垮。
+        </p>
+        <p class="beat-desc" data-i18n="en">
+          Direct KGSL + Mesa Turnip &amp; Zink pipeline without root, accelerating window compositing, Chromium, and desktop workloads on real GPU hardware.
+        </p>
+        <div class="beat-spec-row">
+          <span class="beat-pill accent">Adreno 740 Verified</span>
+          <span class="beat-pill">Vulkan 1.4 + Zink</span>
+          <span class="beat-pill">16KB ELF Aligned</span>
+        </div>
+      </article>
+
+      <article class="beat" data-beat="2">
+        <div class="beat-index">03 / 03</div>
+        <h2 class="beat-title">
+          <span data-i18n="zh">电池、网络、亮度与电源档位，<br />全部接进 Linux 原生系统模块</span>
+          <span data-i18n="en">Battery, Wi-Fi, brightness &amp; power.<br />Wired into native Linux daemons.</span>
+        </h2>
+        <p class="beat-desc" data-i18n="zh">
+          不是贴个假图标：Android 宿主机通过标准 D-Bus 驱动 UPower、PowerProfiles、NetworkManager 与 KDE ScreenBrightness，在任务栏里直接调手机亮度和性能档位。
+        </p>
+        <p class="beat-desc" data-i18n="en">
+          Not fake overlays: Android feeds standard UPower, PowerProfiles, NetworkManager, and KDE ScreenBrightness over D-Bus—control real phone brightness and profiles right from Plasma.
+        </p>
+        <div class="beat-spec-row">
+          <span class="beat-pill mint">UPower · BAT0</span>
+          <span class="beat-pill">NetworkManager</span>
+          <span class="beat-pill">ScreenBrightness</span>
+        </div>
+      </article>
+    </div>
+
+    <!-- Right: Pinned Sticky Real Hardware Viewport with Optical Camera Zoom/Pan -->
+    <div class="scrolly-visual">
+      <div class="sticky-frame">
+        <div class="stage-meta">
+          <span class="stage-dot"></span>
+          <span class="stage-cam-label" id="scrolly-cam-label">
+            <span data-i18n="zh">实机直采 · vivo V2254A · Android 16</span>
+            <span data-i18n="en">LIVE HARDWARE CAPTURE · ANDROID 16</span>
+          </span>
+        </div>
+
+        <div class="machined-chassis">
+          <div class="camera-viewport">
+            <img
+              id="scrolly-camera-img"
+              src={`${base}/images/desktop-live.png`}
+              alt="Kestrel live KDE Plasma 6 desktop on Android 16 hardware"
+              loading="eager"
+            />
+            <!-- Precision camera reticle highlight that moves per beat -->
+            <div class="cam-hud-bar">
+              <span class="cam-step" id="scrolly-step-tag">FRAME 01 · FULL DESKTOP</span>
+              <span class="cam-progress-track"><span class="cam-progress-fill" id="scrolly-progress-fill"></span></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .scrolly-section {
+    position: relative;
+    padding: 96px 0 112px;
+    border-top: 1px solid var(--border);
+    overflow-x: clip;
+  }
+
+  .scrolly-slash {
+    position: absolute;
+    top: -40px;
+    bottom: -40px;
+    right: -8vw;
+    width: 46vw;
+    background: linear-gradient(
+      115deg,
+      transparent 0%,
+      rgba(14, 18, 28, 0.72) 22%,
+      rgba(14, 18, 28, 0.72) 62%,
+      rgba(255, 78, 42, 0.1) 62.2%,
+      rgba(255, 78, 42, 0.1) 64.5%,
+      rgba(10, 13, 20, 0.85) 64.7%,
+      rgba(10, 13, 20, 0.85) 100%
+    );
+    transform: skewX(-16deg) translate3d(calc(var(--scroll-shift, 0px) * -0.4), 0, 0);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .scrolly-grid {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: 0.92fr 1.18fr;
+    gap: 56px;
+    align-items: start;
+  }
+
+  .scrolly-beats {
+    display: flex;
+    flex-direction: column;
+    gap: 38vh;
+    padding: 12vh 0 22vh;
+  }
+
+  .beat {
+    opacity: 0.28;
+    transform: translateY(18px);
+    transition: opacity 0.45s cubic-bezier(0.19, 1, 0.22, 1), transform 0.45s cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  .beat.active {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  .beat-index {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    letter-spacing: 0.16em;
+    color: var(--accent);
+    margin-bottom: 14px;
+  }
+
+  .beat-title {
+    margin: 0 0 18px;
+    font-size: clamp(26px, 3vw, 38px);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.16;
+    color: var(--text);
+  }
+
+  .beat-desc {
+    margin: 0 0 22px;
+    font-size: 15px;
+    line-height: 1.75;
+    color: var(--text-secondary);
+  }
+
+  .beat-spec-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .beat-pill {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    background: rgba(14, 18, 26, 0.9);
+    border: 1px solid var(--border-strong);
+    border-radius: 7px;
+    padding: 5px 10px;
+  }
+
+  .beat-pill.accent {
+    color: #FF7A5C;
+    border-color: rgba(255, 78, 42, 0.4);
+  }
+
+  .beat-pill.mint {
+    color: var(--mint);
+    border-color: rgba(46, 229, 157, 0.35);
+  }
+
+  .scrolly-visual {
+    position: sticky;
+    top: 15vh;
+  }
+
+  .sticky-frame {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .stage-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+  }
+
+  .stage-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--mint);
+    box-shadow: 0 0 10px rgba(46, 229, 157, 0.65);
+  }
+
+  .machined-chassis {
+    padding: 11px;
+    border-radius: 30px;
+    background: linear-gradient(148deg, #323A4A 0%, #10131A 45%, #232A37 100%);
+    box-shadow: 0 40px 110px rgba(0, 0, 0, 0.88), inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  }
+
+  .camera-viewport {
+    position: relative;
+    border-radius: 20px;
+    overflow: hidden;
+    background: #040507;
+    aspect-ratio: 16 / 9;
+  }
+
+  .camera-viewport img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transform-origin: center center;
+    transition: transform 0.85s cubic-bezier(0.19, 1, 0.22, 1);
+    will-change: transform;
+  }
+
+  /* Optical camera positions per beat (all real hardware pixels, zero fake renders) */
+  .camera-viewport[data-beat="0"] img {
+    transform: scale(1.0) translate3d(0%, 0%, 0);
+  }
+  .camera-viewport[data-beat="1"] img {
+    transform: scale(1.36) translate3d(4%, 6%, 0);
+  }
+  .camera-viewport[data-beat="2"] img {
+    transform: scale(1.62) translate3d(-18%, -20%, 0);
+  }
+
+  .cam-hud-bar {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: rgba(5, 7, 11, 0.82);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .cam-step {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    color: var(--text);
+    white-space: nowrap;
+  }
+
+  .cam-progress-track {
+    flex: 1;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .cam-progress-fill {
+    display: block;
+    height: 100%;
+    width: 33.3%;
+    background: var(--accent);
+    transition: width 0.55s cubic-bezier(0.19, 1, 0.22, 1);
+  }
+
+  @media (max-width: 960px) {
+    .scrolly-grid {
+      grid-template-columns: 1fr;
+      gap: 32px;
+    }
+    .scrolly-visual {
+      position: relative;
+      top: 0;
+      order: -1;
+    }
+    .scrolly-beats {
+      gap: 36px;
+      padding: 0;
+    }
+    .beat {
+      opacity: 1;
+      transform: none;
+    }
+  }
+</style>
+
+<script is:inline>
+  (() => {
+    const beats = Array.from(document.querySelectorAll('#scrolly-stage .beat'));
+    const viewport = document.querySelector('#scrolly-stage .camera-viewport');
+    const stepTag = document.getElementById('scrolly-step-tag');
+    const progressFill = document.getElementById('scrolly-progress-fill');
+    if (!beats.length || !viewport) return;
+
+    const labels = [
+      'FRAME 01 · FULL PLASMA 6 DESKTOP',
+      'FRAME 02 · TURNIP VULKAN 1.4 HW',
+      'FRAME 03 · NATIVE LINUX HARDWARE TRAY',
+    ];
+
+    const activate = (idx) => {
+      beats.forEach((b, i) => b.classList.toggle('active', i === idx));
+      viewport.setAttribute('data-beat', String(idx));
+      if (stepTag) stepTag.textContent = labels[idx] || labels[0];
+      if (progressFill) progressFill.style.width = `${((idx + 1) / beats.length) * 100}%`;
+    };
+
+    activate(0);
+
+    // IntersectionObserver drives smooth beat switching as user scrolls
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const idx = Number(entry.target.getAttribute('data-beat') || 0);
+            activate(idx);
+          }
+        });
+      },
+      { rootMargin: '-34% 0px -38% 0px', threshold: 0.1 },
+    );
+
+    beats.forEach((b) => {
+      io.observe(b);
+      b.addEventListener('click', () => activate(Number(b.getAttribute('data-beat') || 0)));
+    });
+  })();
+</script>
