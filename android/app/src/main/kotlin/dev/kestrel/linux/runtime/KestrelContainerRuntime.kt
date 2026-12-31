@@ -512,6 +512,40 @@ class KestrelContainerRuntime(
         netConf.setReadable(true, false)
     }
 
+    private data class LinuxLocaleSpec(
+        val locale: String,
+        val language: String,
+        val chromiumLang: String,
+    )
+
+    /** Resolves Linux & KDE Plasma 6 default locale from the App's active Android locale. */
+    private fun resolveHostLinuxLocale(): LinuxLocaleSpec {
+        val loc = runCatching { context.resources.configuration.locales[0] }.getOrNull() ?: Locale.getDefault()
+        val lang = loc.language.lowercase(Locale.US)
+        val country = loc.country.uppercase(Locale.US)
+        val script = loc.script
+        return when {
+            lang == "zh" && (country in setOf("TW", "HK", "MO") || script.equals("Hant", ignoreCase = true)) ->
+                LinuxLocaleSpec("zh_TW.UTF-8", "zh_TW:zh", "zh-TW")
+            lang == "zh" ->
+                LinuxLocaleSpec("zh_CN.UTF-8", "zh_CN:zh", "zh-CN")
+            lang == "ja" ->
+                LinuxLocaleSpec("ja_JP.UTF-8", "ja:en_US", "ja")
+            lang == "ko" ->
+                LinuxLocaleSpec("ko_KR.UTF-8", "ko:en_US", "ko")
+            lang == "de" ->
+                LinuxLocaleSpec("de_DE.UTF-8", "de:en_US", "de")
+            lang == "fr" ->
+                LinuxLocaleSpec("fr_FR.UTF-8", "fr:en_US", "fr")
+            lang == "es" ->
+                LinuxLocaleSpec("es_ES.UTF-8", "es:en_US", "es")
+            lang == "ru" ->
+                LinuxLocaleSpec("ru_RU.UTF-8", "ru:en_US", "ru")
+            else ->
+                LinuxLocaleSpec("en_US.UTF-8", "en_US:en", "en-US")
+        }
+    }
+
     private fun writeProxyAndFirefoxConfigs() {
         val etcDir = File(rootfsDir, "etc").apply { mkdirs() }
         val profileD = File(etcDir, "profile.d").apply { mkdirs() }
@@ -541,6 +575,7 @@ class KestrelContainerRuntime(
 
         // Write Chromium PRoot wrapper (/usr/local/bin/chromium) with writable TMPDIR, clean flags (no unsupported --disable-gpu-sandbox banner), & proxy sync
         val proxyFlag = if (enabled) "--proxy-server=\"http://$host:$port\"" else ""
+        val hostLocale = resolveHostLinuxLocale()
         val usrLocalBinChr = File(rootfsDir, "usr/local/bin").apply { mkdirs() }
         File(usrLocalBinChr, "chromium").apply {
             writeText(
@@ -550,7 +585,7 @@ class KestrelContainerRuntime(
                 mkdir -p "${'$'}TMPDIR"
                 export LIBGL_ALWAYS_SOFTWARE=1
                 unset MESA_LOADER_DRIVER_OVERRIDE GALLIUM_DRIVER
-                exec /usr/bin/chromium --no-sandbox --disable-dev-shm-usage --no-first-run --test-type --lang=zh-CN $proxyFlag "${'$'}@"
+                exec /usr/bin/chromium --no-sandbox --disable-dev-shm-usage --no-first-run --test-type --lang=${hostLocale.chromiumLang} $proxyFlag "${'$'}@"
                 """.trimIndent() + "\n",
             )
             setExecutable(true, false)
@@ -612,6 +647,32 @@ class KestrelContainerRuntime(
         val zoneSrc = File(rootfsDir, "usr/share/zoneinfo/$tzId")
         if (zoneSrc.exists() && zoneSrc.isFile) {
             runCatching { zoneSrc.copyTo(File(etcDir, "localtime"), overwrite = true) }
+        }
+
+        // Sync App active language -> Debian /etc/default/locale & KDE Plasma 6 plasma-localerc
+        val hostLocale = resolveHostLinuxLocale()
+        val etcDefault = File(etcDir, "default").apply { mkdirs() }
+        File(etcDefault, "locale").apply {
+            writeText("LANG=${hostLocale.locale}\nLANGUAGE=${hostLocale.language}\n")
+            setReadable(true, false)
+        }
+        val xdgKestrelDir = File(etcDir, "xdg/kestrel").apply { mkdirs() }
+        val plasmaLocaleBody = """
+            [Formats]
+            LANG=${hostLocale.locale}
+
+            [Translations]
+            LANGUAGE=${hostLocale.language}
+        """.trimIndent() + "\n"
+        File(xdgKestrelDir, "plasma-localerc").apply {
+            writeText(plasmaLocaleBody)
+            setReadable(true, false)
+        }
+        // Only seed user's ~/.config/plasma-localerc on first run so manual KDE language changes are always preserved
+        val userPlasmaLocale = File(homeDir, ".config/plasma-localerc")
+        if (!userPlasmaLocale.exists()) {
+            userPlasmaLocale.parentFile?.mkdirs()
+            userPlasmaLocale.writeText(plasmaLocaleBody)
         }
 
         // Auto-configure fastest reachable Debian 13 APT mirror on first boot
@@ -1424,13 +1485,22 @@ class KestrelContainerRuntime(
                 W="${'$'}{1:-1280}"
                 H="${'$'}{2:-720}"
                 SCALE="${'$'}{3:-1.0}"
-                if locale -a 2>/dev/null | grep -qi "zh_CN.utf"; then
-                  export LANG=zh_CN.UTF-8
-                  export LC_ALL=zh_CN.UTF-8
-                  export LANGUAGE=zh_CN:zh
+                TARGET_LOCALE="C.UTF-8"
+                TARGET_LANGUAGE=""
+                if [ -f /etc/default/locale ]; then
+                  . /etc/default/locale
+                  TARGET_LOCALE="${'$'}{LANG:-C.UTF-8}"
+                  TARGET_LANGUAGE="${'$'}{LANGUAGE:-}"
+                fi
+                LOC_PREFIX="${'$'}{TARGET_LOCALE%.*}"
+                if [ "${'$'}TARGET_LOCALE" != "C.UTF-8" ] && locale -a 2>/dev/null | grep -qi "^${'$'}{LOC_PREFIX}\.utf"; then
+                  export LANG="${'$'}TARGET_LOCALE"
+                  export LC_ALL="${'$'}TARGET_LOCALE"
+                  [ -n "${'$'}TARGET_LANGUAGE" ] && export LANGUAGE="${'$'}TARGET_LANGUAGE"
                 else
                   export LANG=C.UTF-8
                   export LC_ALL=C.UTF-8
+                  unset LANGUAGE
                 fi
                 export HOME=/home
                 export TZ="${'$'}{TZ:-Asia/Shanghai}"
@@ -2515,6 +2585,12 @@ class KestrelContainerRuntime(
                     _desktopSetupHint.value = "正在安装 KDE Plasma 6 桌面..."
                     // Refresh active Wi-Fi/5G DNS & APT ForceIPv4/root sandbox right before apt-get
                     writeResolvAndAptNetConfig()
+                    val hostLocale = resolveHostLinuxLocale()
+                    val localeGenCmd =
+                        "sed -i 's/^# *en_US.UTF-8 UTF-8/en_US.UTF-8 UTF-8/' /etc/locale.gen && " +
+                            "sed -i 's/^# *${hostLocale.locale} UTF-8/${hostLocale.locale} UTF-8/' /etc/locale.gen && " +
+                            "grep -q '^${hostLocale.locale} UTF-8' /etc/locale.gen || echo '${hostLocale.locale} UTF-8' >> /etc/locale.gen && " +
+                            "locale-gen"
                     sendCommand(
                         "command -v apt-get >/dev/null || { echo '[Kestrel] 错误：当前不在 Debian 环境中，已中止安装'; exit 1; }; " +
                             "DEBIAN_FRONTEND=noninteractive apt-get update && " +
@@ -2528,7 +2604,7 @@ class KestrelContainerRuntime(
                             "pulseaudio pulseaudio-utils fonts-noto-cjk fonts-jetbrains-mono fonts-noto-color-emoji locales " +
                             "mesa-vulkan-drivers libgl1-mesa-dri vulkan-tools mesa-utils wayland-utils " +
                             "sudo git curl wget neovim htop tmux fastfetch openssh-server adb python3-dbus python3-gi && " +
-                            "sed -i 's/^# *zh_CN.UTF-8 UTF-8/zh_CN.UTF-8 UTF-8/' /etc/locale.gen && locale-gen && apt-get clean && " +
+                            "$localeGenCmd && apt-get clean && " +
                             "kestrel-desktop-start $width $height ${String.format(Locale.US, "%.2f", scale)}",
                     )
 
