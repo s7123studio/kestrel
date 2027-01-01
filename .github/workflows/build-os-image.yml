@@ -35,7 +35,7 @@ jobs:
       - name: Install mmdebstrap & QEMU ARM64 user-static
         run: |
           sudo apt-get update
-          sudo apt-get install -y mmdebstrap qemu-user-static binfmt-support zstd arch-test
+          sudo apt-get install -y mmdebstrap qemu-user-static binfmt-support debian-archive-keyring zstd arch-test
 
       - name: Build reproducible Debian 13 ARM64 image
         env:

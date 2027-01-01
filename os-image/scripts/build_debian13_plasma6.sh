@@ -46,10 +46,16 @@ else
   OUT_FILE="${OUT_DIR}/kestrel-debian13-plasma6-${VERSION}-${ARCH}.tar.zst"
 fi
 
+KEYRING_ARGS=()
+if [ -f /usr/share/keyrings/debian-archive-keyring.gpg ]; then
+  KEYRING_ARGS=(--keyring=/usr/share/keyrings/debian-archive-keyring.gpg)
+fi
+
 echo "[kestrel-os] Building Debian ${SUITE} (${ARCH}) variant=${VARIANT} version=${VERSION}..."
 mmdebstrap \
   --architectures="${ARCH}" \
   --variant=minbase \
+  "${KEYRING_ARGS[@]}" \
   --include="${INCLUDE_CSV}" \
   --customize-hook='echo "kestrel" > "$1/etc/hostname"' \
   --customize-hook='mkdir -p "$1/etc/kestrel" "$1/run/kestrel" "$1/mnt/android"' \
