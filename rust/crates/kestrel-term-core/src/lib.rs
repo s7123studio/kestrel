@@ -192,6 +192,7 @@ struct GridState {
     cur_flags: CellFlags,
     title: String,
     pending_clipboard_b64: Option<String>,
+    pending_responses: Vec<u8>,
 }
 
 impl GridState {
@@ -223,6 +224,7 @@ impl GridState {
             cur_flags: CellFlags::empty(),
             title: "Kestrel".to_string(),
             pending_clipboard_b64: None,
+            pending_responses: Vec::new(),
         }
     }
 
@@ -602,6 +604,16 @@ impl Perform for GridState {
                 self.cursor_col = self.cursor_col.saturating_sub(p0.max(1));
                 self.wrap_pending = false;
             }
+            ([], 'E') => {
+                self.cursor_row = (self.cursor_row + p0.max(1)).min(self.rows - 1);
+                self.cursor_col = 0;
+                self.wrap_pending = false;
+            }
+            ([], 'F') => {
+                self.cursor_row = self.cursor_row.saturating_sub(p0.max(1));
+                self.cursor_col = 0;
+                self.wrap_pending = false;
+            }
             ([], 'G') | ([], '`') => {
                 self.cursor_col = p0.saturating_sub(1).min(self.cols - 1);
                 self.wrap_pending = false;
@@ -755,6 +767,19 @@ impl Perform for GridState {
                 }
                 self.mark_dirty(row);
             }
+            ([], 'n') => match p0 {
+                6 => {
+                    let resp = format!("\x1b[{};{}R", self.cursor_row + 1, self.cursor_col + 1);
+                    self.pending_responses.extend_from_slice(resp.as_bytes());
+                }
+                5 => {
+                    self.pending_responses.extend_from_slice(b"\x1b[0n");
+                }
+                _ => {}
+            },
+            ([], 'c') if p0 == 0 => {
+                self.pending_responses.extend_from_slice(b"\x1b[?62;c");
+            }
             ([b'?'], 'h') => {
                 for &mode in &flat {
                     match mode {
@@ -892,6 +917,10 @@ impl TerminalEngine {
 
     pub fn take_osc52_clipboard(&mut self) -> Option<String> {
         self.state.pending_clipboard_b64.take()
+    }
+
+    pub fn take_pending_responses(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.state.pending_responses)
     }
 
     pub fn cell(&self, row: usize, col: usize) -> Option<Cell> {
@@ -1075,5 +1104,23 @@ mod tests {
         assert_eq!(snap2.lines[1], "中");
         assert_eq!(snap2.cursor_row, 1);
         assert_eq!(snap2.cursor_col, 2);
+    }
+
+    #[test]
+    fn handles_cnl_cpl_and_dsr_cursor_position_report() {
+        let mut term = TerminalEngine::new(20, 6);
+        term.feed_bytes(b"\x1b[2;5Hhello");
+        // Cursor is now at row 2 (1-indexed), col 10 (1-indexed)
+        term.feed_bytes(b"\x1b[6n");
+        assert_eq!(term.take_pending_responses(), b"\x1b[2;10R");
+        assert!(term.take_pending_responses().is_empty());
+
+        // CSI 2E: move down 2 lines to col 0 (row 4, col 1 in 1-indexed)
+        term.feed_bytes(b"\x1b[2E\x1b[6n");
+        assert_eq!(term.take_pending_responses(), b"\x1b[4;1R");
+
+        // CSI 1F: move up 1 line to col 0 (row 3, col 1 in 1-indexed)
+        term.feed_bytes(b"\x1b[1F\x1b[6n");
+        assert_eq!(term.take_pending_responses(), b"\x1b[3;1R");
     }
 }

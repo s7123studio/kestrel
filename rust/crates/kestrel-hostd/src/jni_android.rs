@@ -213,6 +213,26 @@ pub extern "system" fn Java_dev_kestrel_linux_bridge_KestrelNativeBridge_nativeT
 }
 
 #[no_mangle]
+pub extern "system" fn Java_dev_kestrel_linux_bridge_KestrelNativeBridge_nativeTermTakeResponses(
+    env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) -> jbyteArray {
+    if handle == 0 {
+        return std::ptr::null_mut();
+    }
+    let engine = unsafe { &mut *(handle as *mut TerminalEngine) };
+    let resp = engine.take_pending_responses();
+    if resp.is_empty() {
+        return std::ptr::null_mut();
+    }
+    match env.byte_array_from_slice(&resp) {
+        Ok(arr) => arr.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+#[no_mangle]
 pub extern "system" fn Java_dev_kestrel_linux_bridge_KestrelNativeBridge_nativeTermResize(
     _env: JNIEnv,
     _class: JClass,

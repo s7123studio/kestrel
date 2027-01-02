@@ -506,7 +506,7 @@ class MainActivity : ComponentActivity() {
                                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                 val txt = cm?.primaryClip?.getItemAt(0)?.coerceToText(this@MainActivity)?.toString()
                                 if (!txt.isNullOrEmpty()) {
-                                    containerRuntime.sendRawBytes(txt.toByteArray(Charsets.UTF_8))
+                                    containerRuntime.sendPasteText(txt)
                                 }
                             },
                             onCopyScreenText = { txt -> copyToClipboard("终端输出", txt) },

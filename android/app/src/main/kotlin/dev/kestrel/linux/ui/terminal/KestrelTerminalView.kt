@@ -310,11 +310,28 @@ class KestrelTerminalView(context: Context) : View(context) {
             }
 
             override fun finishComposingText(): Boolean {
+                // Sogou/Baidu 9-key IMEs frequently call finishComposingText() right before commitText()
+                // or when hiding the keyboard; clear the visual composing pill without leaking raw Pinyin.
                 if (composingBuffer.isNotEmpty()) {
-                    val committed = composingBuffer.toString()
                     composingBuffer.clear()
-                    dispatchCommittedText(committed)
                     invalidate()
+                }
+                return true
+            }
+
+            override fun replaceText(
+                start: Int,
+                end: Int,
+                text: CharSequence,
+                newCursorPosition: Int,
+                textAttribute: android.view.inputmethod.TextAttribute?,
+            ): Boolean {
+                if (composingBuffer.isNotEmpty()) {
+                    composingBuffer.clear()
+                    invalidate()
+                }
+                if (text.isNotEmpty()) {
+                    dispatchCommittedText(text.toString())
                 }
                 return true
             }

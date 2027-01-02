@@ -157,6 +157,7 @@ pub fn write_pty(session_id: i32, data: &[u8]) -> bool {
         None => return false,
     };
     let mut written = 0usize;
+    let mut retries = 0usize;
     while written < data.len() {
         let n = unsafe {
             libc::write(
@@ -165,10 +166,23 @@ pub fn write_pty(session_id: i32, data: &[u8]) -> bool {
                 data.len() - written,
             )
         };
-        if n <= 0 {
-            return false;
+        if n > 0 {
+            written += n as usize;
+            retries = 0;
+            continue;
         }
-        written += n as usize;
+        if n < 0 {
+            let err = std::io::Error::last_os_error().raw_os_error().unwrap_or(0);
+            if err == libc::EINTR {
+                continue;
+            }
+            if (err == libc::EAGAIN || err == libc::EWOULDBLOCK) && retries < 250 {
+                retries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(2));
+                continue;
+            }
+        }
+        return false;
     }
     true
 }

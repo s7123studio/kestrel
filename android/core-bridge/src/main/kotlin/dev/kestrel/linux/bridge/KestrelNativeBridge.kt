@@ -46,6 +46,7 @@ object KestrelNativeBridge {
     // Native 120Hz VTE Terminal Engine JNI bridge
     private external fun nativeTermCreate(cols: Int, rows: Int): Long
     private external fun nativeTermFeed(handle: Long, data: ByteArray)
+    private external fun nativeTermTakeResponses(handle: Long): ByteArray?
     private external fun nativeTermResize(handle: Long, cols: Int, rows: Int)
     private external fun nativeTermSnapshotJson(handle: Long): String
     private external fun nativeTermRenderFrame(handle: Long): IntArray?
@@ -90,6 +91,9 @@ object KestrelNativeBridge {
     fun termFeed(handle: Long, data: ByteArray) {
         if (isNativeLoaded && handle != 0L && data.isNotEmpty()) nativeTermFeed(handle, data)
     }
+
+    fun termTakeResponses(handle: Long): ByteArray? =
+        if (isNativeLoaded && handle != 0L) nativeTermTakeResponses(handle) else null
 
     fun termResize(handle: Long, cols: Int, rows: Int) {
         if (isNativeLoaded && handle != 0L) nativeTermResize(handle, cols, rows)

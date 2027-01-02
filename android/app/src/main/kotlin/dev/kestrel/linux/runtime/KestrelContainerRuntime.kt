@@ -2219,11 +2219,16 @@ class KestrelContainerRuntime(
             while (true) {
                 val chunk = KestrelNativeBridge.ptyRead(sid, 8192) ?: break
                 if (chunk.isNotEmpty()) {
+                    var dsrResponse: ByteArray? = null
                     synchronized(termLock) {
                         KestrelNativeBridge.termFeed(handle, chunk)
+                        dsrResponse = KestrelNativeBridge.termTakeResponses(handle)
                         if (_activeTabId.value == tabId) {
                             _renderFrame.value = KestrelNativeBridge.termRenderFrame(handle)
                         }
+                    }
+                    if (dsrResponse != null && dsrResponse!!.isNotEmpty()) {
+                        KestrelNativeBridge.ptyWrite(sid, dsrResponse!!)
                     }
                 }
             }
@@ -2839,6 +2844,30 @@ class KestrelContainerRuntime(
         scope.launch(Dispatchers.IO) {
             if (ptySessionId > 0) {
                 KestrelNativeBridge.ptyWrite(ptySessionId, bytes)
+            }
+        }
+    }
+
+    /**
+     * Chunked PTY paste safe for 1000+ byte OAuth URLs and multi-line snippets.
+     * Normalizes LF to CR for raw-mode TUIs and paces writes in 128-byte slices
+     * so the Linux N_TTY canonical buffer never drops bytes.
+     */
+    fun sendPasteText(raw: String) {
+        val cleaned = raw.trimEnd('\r', '\n').replace("\r\n", "\r").replace('\n', '\r')
+        if (cleaned.isEmpty()) return
+        val bytes = cleaned.toByteArray(Charsets.UTF_8)
+        scope.launch(Dispatchers.IO) {
+            val sid = ptySessionId
+            if (sid <= 0) return@launch
+            var offset = 0
+            while (offset < bytes.size) {
+                val end = (offset + 128).coerceAtMost(bytes.size)
+                KestrelNativeBridge.ptyWrite(sid, bytes.copyOfRange(offset, end))
+                offset = end
+                if (offset < bytes.size) {
+                    kotlinx.coroutines.delay(4)
+                }
             }
         }
     }
