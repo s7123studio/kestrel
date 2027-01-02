@@ -22,6 +22,11 @@ class KestrelPreferences(context: Context) {
         get() = prefs.getBoolean("keep_screen_on", true)
         set(value) = prefs.edit().putBoolean("keep_screen_on", value).apply()
 
+    /** Holds PARTIAL_WAKE_LOCK + WiFiLock while container is running so screen-off/background tasks keep executing. */
+    var backgroundKeepAlive: Boolean
+        get() = prefs.getBoolean("background_keep_alive", false)
+        set(value) = prefs.edit().putBoolean("background_keep_alive", value).apply()
+
     var naturalScroll: Boolean
         get() = prefs.getBoolean("natural_scroll", true)
         set(value) = prefs.edit().putBoolean("natural_scroll", value).apply()

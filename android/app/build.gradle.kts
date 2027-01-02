@@ -11,8 +11,8 @@ android {
         applicationId = "dev.kestrel.linux"
         minSdk = 30
         targetSdk = 36
-        versionCode = 10010
-        versionName = "1.1.0"
+        versionCode = 10011
+        versionName = "1.1.1"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

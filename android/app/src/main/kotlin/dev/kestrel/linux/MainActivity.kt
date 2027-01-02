@@ -155,6 +155,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val runMode by KestrelEngineService.runMode.collectAsState()
+                val keepAliveActive by KestrelEngineService.keepAliveActive.collectAsState()
                 val bootState by containerRuntime.bootState.collectAsState()
                 val desktopSetupState by containerRuntime.desktopSetupState.collectAsState()
                 val desktopSetupHint by containerRuntime.desktopSetupHint.collectAsState()
@@ -349,7 +350,17 @@ class MainActivity : ComponentActivity() {
                                     KestrelEngineService.dispatch(this@MainActivity, KestrelEngineService.ACTION_START_HEADLESS)
                                     containerRuntime.bootAndAttachShell()
                                     containerRuntime.sendCommand("kctl mode headless")
-                                    Toast.makeText(this@MainActivity, "已切换为无头服务器模式", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(this@MainActivity, "已切换为无头服务器模式（已自动开启挂机保活）", Toast.LENGTH_SHORT).show()
+                                },
+                                keepAliveActive = keepAliveActive,
+                                onToggleKeepAlive = {
+                                    val willEnable = !KestrelApp.instance.prefs.backgroundKeepAlive
+                                    KestrelEngineService.dispatch(this@MainActivity, KestrelEngineService.ACTION_TOGGLE_KEEP_ALIVE)
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        if (willEnable) "已开启挂机保活（息屏/后台继续运行）" else "已关闭挂机保活（恢复省电调度）",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
                                 },
                                 onToggleFreeze = {
                                     val action = if (runMode == ServiceRunMode.SMART_FROZEN) {
@@ -375,6 +386,9 @@ class MainActivity : ComponentActivity() {
                                     ).show()
                                 },
                                 onToggleSshd = { enabled ->
+                                    if (enabled) {
+                                        KestrelEngineService.dispatch(this@MainActivity, KestrelEngineService.ACTION_SYNC_KEEP_ALIVE)
+                                    }
                                     containerRuntime.setSshServerEnabled(enabled) { msg ->
                                         runOnUiThread { Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show() }
                                     }

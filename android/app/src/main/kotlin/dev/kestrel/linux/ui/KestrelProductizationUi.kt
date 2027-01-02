@@ -320,6 +320,7 @@ fun KestrelSettingsDialog(
     val ctx = LocalContext.current
     val prefs = remember { KestrelApp.instance.prefs }
     var keepOn by remember { mutableStateOf(prefs.keepScreenOn) }
+    var bgKeepAlive by remember { mutableStateOf(prefs.backgroundKeepAlive) }
     var naturalScroll by remember { mutableStateOf(prefs.naturalScroll) }
     var avoidCutout by remember { mutableStateOf(prefs.avoidCutout) }
     var sensitivity by remember { mutableFloatStateOf(prefs.touchpadSensitivity) }
@@ -402,9 +403,37 @@ fun KestrelSettingsDialog(
                     subtitle = if (storageGranted) "已挂载 Download / Documents / Pictures" else "授权后可在 Linux 与 Dolphin 直接访问",
                     badge = if (storageGranted) "已挂载" else "去授权",
                     badgeColor = if (storageGranted) KestrelColors.Mint else KestrelColors.Steel,
-                    showDivider = false,
                     onClick = onRequestStorageMount,
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                        Text("后台挂机保活（防息屏休眠）", fontSize = 13.5.sp, color = KestrelColors.Titanium)
+                        Text(
+                            text = "持有 CPU 与 Wi-Fi 唤醒锁，息屏/切后台继续跑任务；日常建议关闭省电",
+                            fontSize = 11.sp,
+                            color = KestrelColors.Muted,
+                        )
+                    }
+                    Switch(
+                        checked = bgKeepAlive,
+                        onCheckedChange = { enabled ->
+                            bgKeepAlive = enabled
+                            prefs.backgroundKeepAlive = enabled
+                            dev.kestrel.linux.service.KestrelEngineService.dispatch(
+                                ctx,
+                                dev.kestrel.linux.service.KestrelEngineService.ACTION_SYNC_KEEP_ALIVE,
+                            )
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color(0xFF07080A),
+                            checkedTrackColor = KestrelColors.Mint,
+                        ),
+                    )
+                }
             }
 
             // Group 1.5: Execution Engine & GPU Acceleration

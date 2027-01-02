@@ -368,12 +368,31 @@ class KestrelTerminalView(context: Context) : View(context) {
                 return true
             }
 
+            override fun performEditorAction(editorAction: Int): Boolean {
+                if (composingBuffer.isNotEmpty()) {
+                    val committed = composingBuffer.toString()
+                    composingBuffer.clear()
+                    dispatchCommittedText(committed)
+                    invalidate()
+                }
+                onSendBytes?.invoke(byteArrayOf('\r'.code.toByte()))
+                return true
+            }
+
             override fun sendKeyEvent(event: KeyEvent): Boolean {
                 if (event.action == KeyEvent.ACTION_DOWN) {
                     if (event.keyCode == KeyEvent.KEYCODE_DEL && composingBuffer.isNotEmpty()) {
                         composingBuffer.deleteCharAt(composingBuffer.length - 1)
                         invalidate()
                         return true
+                    }
+                    if ((event.keyCode == KeyEvent.KEYCODE_ENTER || event.keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) &&
+                        composingBuffer.isNotEmpty()
+                    ) {
+                        val committed = composingBuffer.toString()
+                        composingBuffer.clear()
+                        dispatchCommittedText(committed)
+                        invalidate()
                     }
                     if (handleKeyDown(event)) return true
                 }
@@ -387,7 +406,10 @@ class KestrelTerminalView(context: Context) : View(context) {
         return super.onKeyDown(keyCode, event)
     }
 
-    private fun dispatchCommittedText(text: String) {
+    private fun dispatchCommittedText(rawText: String) {
+        // Raw-mode TUI apps (Codex CLI, vim, nano, htop, tmux) expect CR (0x0D) for Enter,
+        // whereas many Android soft keyboards commit LF ("\n", 0x0A) via commitText().
+        val text = rawText.replace("\r\n", "\r").replace('\n', '\r')
         if (!stickyCtrl && !stickyAlt) {
             // Fast & UTF-16 surrogate-safe path (Chinese, Emoji, supplementary Unicode)
             val bytes = text.toByteArray(Charsets.UTF_8)

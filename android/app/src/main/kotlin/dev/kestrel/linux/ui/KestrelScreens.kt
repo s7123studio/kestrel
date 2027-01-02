@@ -88,6 +88,8 @@ fun CockpitScreen(
     onEnterTerminal: () -> Unit,
     onLaunchExternalDesktop: () -> Unit,
     onStartHeadless: () -> Unit,
+    keepAliveActive: Boolean = false,
+    onToggleKeepAlive: () -> Unit = {},
     onToggleFreeze: () -> Unit,
     onStop: () -> Unit,
     onSelectPerformanceProfile: (PerformanceProfile) -> Unit,
@@ -311,6 +313,16 @@ fun CockpitScreen(
             ) {
                 Text("性能档位", fontSize = 12.sp, color = KestrelColors.Steel, fontWeight = FontWeight.Medium)
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = if (keepAliveActive) "● 挂机保活" else "挂机保活",
+                        fontSize = 11.5.sp,
+                        color = if (keepAliveActive) KestrelColors.Mint else KestrelColors.Steel,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (keepAliveActive) Color(0x1E2EE59D) else Color(0xFF12151C))
+                            .clickable { onToggleKeepAlive() }
+                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
                     Text(
                         text = if (runMode == ServiceRunMode.HEADLESS_SERVER) "无头中" else "无头模式",
                         fontSize = 11.5.sp,
@@ -931,6 +943,7 @@ fun ImmersiveTerminalScreen(
             TermKeyCap("ALT", active = stickyAlt) { stickyAlt = !stickyAlt }
             TermKeyCap("↑") { onSendRawBytes("\u001B[A".toByteArray()) }
             TermKeyCap("↓") { onSendRawBytes("\u001B[B".toByteArray()) }
+            TermKeyCap("↵") { onSendRawBytes(byteArrayOf(0x0D)) }
             TermKeyCap("←") { onSendRawBytes("\u001B[D".toByteArray()) }
             TermKeyCap("→") { onSendRawBytes("\u001B[C".toByteArray()) }
             TermKeyCap("/") { onSendRawBytes("/".toByteArray()) }
