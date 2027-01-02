@@ -51,7 +51,7 @@ jobs:
         run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
 
       - name: Upload OS Image Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: kestrel-debian13-${{ inputs.variant || 'full' }}-arm64
           path: os-image/out/*
