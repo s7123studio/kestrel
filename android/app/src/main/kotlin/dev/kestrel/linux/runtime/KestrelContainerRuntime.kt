@@ -1210,10 +1210,39 @@ class KestrelContainerRuntime(
                         return dbus.UInt32(4 if read_status().get("net_type", "wifi") != "none" else 1)
                     @dbus.service.method("org.freedesktop.NetworkManager", in_signature="", out_signature="a{ss}")
                     def GetPermissions(self):
-                        return dbus.Dictionary({}, signature="ss")
+                        return dbus.Dictionary({
+                            "org.freedesktop.NetworkManager.enable-disable-network": "yes",
+                            "org.freedesktop.NetworkManager.enable-disable-wifi": "yes",
+                            "org.freedesktop.NetworkManager.network-control": "yes",
+                        }, signature="ss")
+                    @dbus.service.method("org.freedesktop.NetworkManager", in_signature="b", out_signature="")
+                    def Enable(self, enable):
+                        self._send_wifi_udp("WIFI_ENABLE 1" if enable else "WIFI_ENABLE 0")
+                    @dbus.service.method("org.freedesktop.NetworkManager", in_signature="ooo", out_signature="o")
+                    def ActivateConnection(self, connection, device, specific_object):
+                        self._send_wifi_udp("WIFI_PANEL")
+                        return dbus.ObjectPath(NM_AC_PATH)
+                    @dbus.service.method("org.freedesktop.NetworkManager", in_signature="o", out_signature="")
+                    def DeactivateConnection(self, active_connection):
+                        self._send_wifi_udp("WIFI_PANEL")
+                    def _send_wifi_udp(self, payload):
+                        now = time.monotonic()
+                        if now - getattr(self, "_last_wifi_udp", 0.0) < 3.0:
+                            return
+                        self._last_wifi_udp = now
+                        try:
+                            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                            s.sendto(payload.encode("utf-8"), ("127.0.0.1", 47294))
+                            s.close()
+                        except Exception:
+                            pass
                     @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ss", out_signature="v")
                     def Get(self, iface, prop):
                         return self._props().get(prop, dbus.String(""))
+                    @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="ssv", out_signature="")
+                    def Set(self, iface, prop, value):
+                        if prop == "WirelessEnabled":
+                            self._send_wifi_udp("WIFI_ENABLE 1" if bool(value) else "WIFI_ENABLE 0")
                     @dbus.service.method("org.freedesktop.DBus.Properties", in_signature="s", out_signature="a{sv}")
                     def GetAll(self, iface):
                         return dbus.Dictionary(self._props(), signature="sv")

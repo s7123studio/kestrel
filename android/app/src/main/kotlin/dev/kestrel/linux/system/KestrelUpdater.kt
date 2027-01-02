@@ -29,7 +29,7 @@ sealed class UpdateCheckResult {
  * verifies `REQUEST_INSTALL_PACKAGES` permission, and invokes Android's native PackageInstaller via FileProvider.
  */
 object KestrelUpdater {
-    const val CURRENT_VERSION = "1.0.4"
+    const val CURRENT_VERSION = "1.0.5"
     const val REPO_OWNER = "s7123studio"
     const val REPO_NAME = "kestrel"
     private const val MIRROR_LATEST_API = "https://kestrel.s7123.xyz/releases/latest.json"

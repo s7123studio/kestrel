@@ -87,6 +87,10 @@ class KestrelHostEventBridge(
     private val mainHandler = Handler(Looper.getMainLooper())
     private var notifySeq = 3000
     private var wakeLock: PowerManager.WakeLock? = null
+    @Volatile
+    private var lastWifiActionAtMs: Long = 0L
+    @Volatile
+    private var lastWifiScanAtMs: Long = 0L
 
     fun start() {
         if (listenJob?.isActive == true) return
@@ -189,6 +193,103 @@ class KestrelHostEventBridge(
                     else -> PerformanceProfile.BALANCED
                 }
                 runCatching { KestrelApp.instance.containerRuntime.setPerformanceProfile(target) }
+            }
+            "WIFI_ENABLE" -> if (parts.size >= 2) {
+                val enable = parts[1].trim() == "1" || parts[1].trim().equals("true", ignoreCase = true)
+                handleWifiToggleRateLimited(enable)
+            }
+            "WIFI_PANEL" -> {
+                openNativeInternetPanelRateLimited()
+            }
+        }
+    }
+
+    /**
+     * Rate-limited True Wi-Fi control from KDE NetworkManager (min 5s cooldown):
+     * 1. Root (`su -c cmd wifi ...`) if available
+     * 2. Paired Wireless ADB (`cmd wifi set-wifi-enabled ...`) if paired
+     * 3. Native Android floating Internet Connectivity Panel (zero exit from full-screen desktop)
+     */
+    private fun handleWifiToggleRateLimited(enable: Boolean) {
+        val now = System.currentTimeMillis()
+        if (now - lastWifiActionAtMs < 5_000L) return
+        lastWifiActionAtMs = now
+        val stateArg = if (enable) "enabled" else "disabled"
+
+        scope.launch(Dispatchers.IO) {
+            // Tier 1: Root direct cmd wifi
+            val hasSu = File("/system/xbin/su").exists() || File("/system/bin/su").exists()
+            if (hasSu) {
+                val ok = runCatching {
+                    val p = ProcessBuilder("su", "-c", "cmd wifi set-wifi-enabled $stateArg").start()
+                    p.waitFor(4, java.util.concurrent.TimeUnit.SECONDS) && p.exitValue() == 0
+                }.getOrDefault(false)
+                if (ok) {
+                    runCatching { KestrelApp.instance.writeHostStatusJson() }
+                    return@launch
+                }
+            }
+
+            // Tier 2: Paired Wireless ADB (`cmd wifi set-wifi-enabled ...`)
+            if (KestrelApp.instance.prefs.wirelessAdbPaired) {
+                val adbOk = runCatching {
+                    val adbMgr = dev.kestrel.linux.adb.WirelessAdbManager(context)
+                    val svc = try {
+                        adbMgr.startDiscovery()
+                        kotlinx.coroutines.withTimeoutOrNull(4_000L) {
+                            while (adbMgr.connectEndpoint.value == null) {
+                                kotlinx.coroutines.delay(150L)
+                            }
+                            adbMgr.connectEndpoint.value
+                        }
+                    } finally {
+                        adbMgr.stopDiscovery()
+                    } ?: return@runCatching false
+                    val adbBin = File(context.applicationInfo.nativeLibraryDir, "libadb.so")
+                    if (!adbBin.exists()) return@runCatching false
+                    val adbHome = File(context.filesDir, "adb_home").apply { mkdirs() }
+                    val env = mapOf("HOME" to adbHome.absolutePath, "ANDROID_ADB_SERVER_PORT" to "5038")
+                    val target = "${svc.host}:${svc.port}"
+                    ProcessBuilder(adbBin.absolutePath, "connect", target).apply {
+                        environment().putAll(env)
+                    }.start().waitFor(4, java.util.concurrent.TimeUnit.SECONDS)
+                    val p = ProcessBuilder(
+                        adbBin.absolutePath, "-s", target, "shell", "cmd", "wifi", "set-wifi-enabled", stateArg,
+                    ).apply { environment().putAll(env) }.start()
+                    p.waitFor(5, java.util.concurrent.TimeUnit.SECONDS) && p.exitValue() == 0
+                }.getOrDefault(false)
+                if (adbOk) {
+                    runCatching { KestrelApp.instance.writeHostStatusJson() }
+                    return@launch
+                }
+            }
+
+            // Tier 3: Non-root fallback — open Android's native floating Internet Panel over KDE
+            openNativeInternetPanelNow()
+        }
+    }
+
+    private fun openNativeInternetPanelRateLimited() {
+        val now = System.currentTimeMillis()
+        if (now - lastWifiActionAtMs < 5_000L) return
+        lastWifiActionAtMs = now
+        openNativeInternetPanelNow()
+    }
+
+    private fun openNativeInternetPanelNow() {
+        mainHandler.post {
+            runCatching {
+                val intent = Intent(android.provider.Settings.Panel.ACTION_INTERNET_CONNECTIVITY).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            }.onFailure {
+                runCatching {
+                    val fallback = Intent(android.provider.Settings.ACTION_WIFI_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(fallback)
+                }
             }
         }
     }
