@@ -7,8 +7,12 @@ import android.content.SharedPreferences
  * Persistent user preferences for Kestrel OS & Workstation UX.
  */
 class KestrelPreferences(context: Context) {
+    private val appContext = context.applicationContext
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences("kestrel_prefs", Context.MODE_PRIVATE)
+        appContext.getSharedPreferences("kestrel_prefs", Context.MODE_PRIVATE)
+
+    val isTabletDevice: Boolean
+        get() = appContext.resources.configuration.smallestScreenWidthDp >= 600
 
     var onboardingCompleted: Boolean
         get() = prefs.getBoolean("onboarding_completed", false)
@@ -31,8 +35,18 @@ class KestrelPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean("avoid_cutout", value).apply()
 
     var desktopScale: Float
-        get() = prefs.getFloat("desktop_scale", 1.25f).coerceIn(1.0f, 1.75f)
+        get() = prefs.getFloat("desktop_scale", if (isTabletDevice) 1.0f else 1.25f).coerceIn(1.0f, 1.75f)
         set(value) = prefs.edit().putFloat("desktop_scale", value.coerceIn(1.0f, 1.75f)).apply()
+
+    /** Container execution engine: "auto" (Root Chroot if verified else PRoot), "proot", or "chroot". */
+    var runtimeBackend: String
+        get() = prefs.getString("runtime_backend", "auto") ?: "auto"
+        set(value) = prefs.edit().putString("runtime_backend", value).apply()
+
+    /** GPU acceleration mode: "auto", "turnip", "panvk", or "software". */
+    var gpuMode: String
+        get() = prefs.getString("gpu_mode", "auto") ?: "auto"
+        set(value) = prefs.edit().putString("gpu_mode", value).apply()
 
     var desktopPortrait: Boolean
         get() = prefs.getBoolean("desktop_portrait", false)

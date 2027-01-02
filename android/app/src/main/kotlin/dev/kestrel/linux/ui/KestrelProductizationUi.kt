@@ -324,6 +324,9 @@ fun KestrelSettingsDialog(
     var avoidCutout by remember { mutableStateOf(prefs.avoidCutout) }
     var sensitivity by remember { mutableFloatStateOf(prefs.touchpadSensitivity) }
     var selectedMirror by remember { mutableStateOf(prefs.aptMirror) }
+    var selectedBackend by remember { mutableStateOf(prefs.runtimeBackend) }
+    var selectedGpuMode by remember { mutableStateOf(prefs.gpuMode) }
+    val hasSuBinary = remember { KestrelApp.instance.containerRuntime.hasSuBinary() }
     var sshdOn by remember(sshdActive) { mutableStateOf(sshdActive) }
     var pubKeyInput by remember { mutableStateOf("") }
     var storageText by remember { mutableStateOf("正在计算空间...") }
@@ -401,6 +404,84 @@ fun KestrelSettingsDialog(
                     badgeColor = if (storageGranted) KestrelColors.Mint else KestrelColors.Steel,
                     showDivider = false,
                     onClick = onRequestStorageMount,
+                )
+            }
+
+            // Group 1.5: Execution Engine & GPU Acceleration
+            SettingsSectionCard(title = "运行引擎与图形加速") {
+                Text("容器执行引擎", fontSize = 12.sp, color = KestrelColors.Steel)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf(
+                        "auto" to "自动",
+                        "proot" to "免 Root PRoot",
+                        "chroot" to "Root Chroot",
+                    ).forEach { (key, label) ->
+                        val active = selectedBackend == key
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) Color(0xFFF4F6FA) else Color(0xFF151922))
+                                .clickable {
+                                    selectedBackend = key
+                                    prefs.runtimeBackend = key
+                                }
+                                .padding(vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) Color(0xFF07080A) else KestrelColors.Titanium,
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = if (hasSuBinary) {
+                        "已检测到 Root 环境 · Chroot 可跳过 ptrace 拦截获得接近原生性能，重启桌面生效"
+                    } else {
+                        "当前未检测到 Root，将自动使用免 Root PRoot 引擎"
+                    },
+                    fontSize = 11.sp,
+                    color = KestrelColors.Muted,
+                )
+                Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(Color(0xFF1D222D)))
+                Text("GPU 图形加速", fontSize = 12.sp, color = KestrelColors.Steel)
+                listOf(
+                    listOf("auto" to "自动识别", "turnip" to "Turnip (骁龙)"),
+                    listOf("panvk" to "PanVK (天玑试验)", "software" to "多线程软渲染"),
+                ).forEach { rowItems ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        rowItems.forEach { (key, label) ->
+                            val active = selectedGpuMode == key
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (active) Color(0xFFF4F6FA) else Color(0xFF151922))
+                                    .clickable {
+                                        selectedGpuMode = key
+                                        prefs.gpuMode = key
+                                    }
+                                    .padding(vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (active) Color(0xFF07080A) else KestrelColors.Titanium,
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = "骁龙优先走 Adreno Turnip + Zink；天玑/Mali 可尝试 PanVK 或使用 4 线程 llvmpipe，重启桌面生效",
+                    fontSize = 11.sp,
+                    color = KestrelColors.Muted,
                 )
             }
 

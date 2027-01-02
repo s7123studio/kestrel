@@ -231,6 +231,25 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
             File(filesDir, "instances/default/rootfs/usr/share/vulkan/icd.d/freedreno_icd.aarch64.json").exists()
     }
 
+    private val hasHardwareMaliPanvk: Boolean by lazy {
+        File("/dev/mali0").exists() &&
+            File(filesDir, "instances/default/rootfs/usr/share/vulkan/icd.d/panfrost_icd.aarch64.json").exists()
+    }
+
+    private fun resolveGpuStatusTag(): String {
+        val mode = KestrelApp.instance.prefs.gpuMode
+        return when (mode) {
+            "software" -> "llvmpipe"
+            "turnip" -> if (hasHardwareTurnip) "Adreno Turnip" else "llvmpipe"
+            "panvk" -> if (hasHardwareMaliPanvk) "Mali PanVK" else "llvmpipe"
+            else -> when {
+                hasHardwareTurnip -> "Adreno Turnip"
+                hasHardwareMaliPanvk -> "Mali PanVK"
+                else -> "llvmpipe"
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = KestrelApp.instance.prefs
@@ -311,20 +330,49 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
                 forwardCapturedPointer(event)
                 true
             }
-            setOnGenericMotionListener { v, event ->
-                if (event.isFromSource(InputDevice.SOURCE_MOUSE)) {
-                    if (!pointerCaptured && hasWindowFocus()) {
-                        v.requestPointerCapture()
-                        pointerCaptured = true
-                        Toast.makeText(this@DesktopActivity, "已接管物理鼠标 · Ctrl+Alt+Shift+Q 释放", Toast.LENGTH_SHORT).show()
-                    }
-                    if (event.actionMasked == MotionEvent.ACTION_SCROLL) {
-                        val vScroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
-                        if (abs(vScroll) > 0.01f) {
-                            val steps = (vScroll * 3f).toInt().coerceIn(-6, 6)
-                            if (steps != 0) sendInput("SCROLL ${-steps}")
+            setOnGenericMotionListener { _, event ->
+                val isMouseOrStylus = event.isFromSource(InputDevice.SOURCE_MOUSE) ||
+                    event.isFromSource(InputDevice.SOURCE_STYLUS)
+                if (isMouseOrStylus) {
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_HOVER_MOVE -> {
+                            val (gx, gy) = mapDirectTouchToFb(event.x, event.y)
+                            sendInput("MOVE $gx $gy")
+                            return@setOnGenericMotionListener true
                         }
-                        return@setOnGenericMotionListener true
+                        MotionEvent.ACTION_BUTTON_PRESS -> {
+                            val (gx, gy) = mapDirectTouchToFb(event.x, event.y)
+                            sendInput("MOVE $gx $gy")
+                            val btn = when (event.actionButton) {
+                                MotionEvent.BUTTON_SECONDARY -> 3
+                                MotionEvent.BUTTON_TERTIARY -> 2
+                                MotionEvent.BUTTON_BACK -> 8
+                                MotionEvent.BUTTON_FORWARD -> 9
+                                else -> 1
+                            }
+                            sendInput("DOWN $btn")
+                            return@setOnGenericMotionListener true
+                        }
+                        MotionEvent.ACTION_BUTTON_RELEASE -> {
+                            val btn = when (event.actionButton) {
+                                MotionEvent.BUTTON_SECONDARY -> 3
+                                MotionEvent.BUTTON_TERTIARY -> 2
+                                MotionEvent.BUTTON_BACK -> 8
+                                MotionEvent.BUTTON_FORWARD -> 9
+                                else -> 1
+                            }
+                            sendInput("UP $btn")
+                            return@setOnGenericMotionListener true
+                        }
+                        MotionEvent.ACTION_SCROLL -> {
+                            val vScroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+                            if (abs(vScroll) > 0.01f) {
+                                val dir = if (KestrelApp.instance.prefs.naturalScroll) 1f else -1f
+                                val steps = (vScroll * 3f * dir).toInt().coerceIn(-6, 6)
+                                if (steps != 0) sendInput("SCROLL $steps")
+                            }
+                            return@setOnGenericMotionListener true
+                        }
                     }
                 }
                 false
@@ -666,7 +714,7 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
             val dm = resources.displayMetrics
             val longSide = maxOf(dm.widthPixels, dm.heightPixels)
             val shortSide = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1)
-            val shortFb = 720
+            val shortFb = if (resources.configuration.smallestScreenWidthDp >= 600) 1080 else 720
             val longFb = (((shortFb * longSide) / shortSide) / 16) * 16
             val targetW = if (portraitMode) shortFb else longFb
             val targetH = if (portraitMode) longFb else shortFb
@@ -921,6 +969,25 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
                     forceRestart = true,
                     onReadyToOpenActivity = {},
                 )
+            },
+        )
+        advRow2.addView(
+            makeSheetChip("指针捕获", dp(10), dp(5)) {
+                closeControlSheet()
+                if (!pointerCaptured) {
+                    surfaceView.requestFocus()
+                    surfaceView.requestPointerCapture()
+                    pointerCaptured = true
+                    Toast.makeText(
+                        this@DesktopActivity,
+                        "已开启相对指针捕获 · 按 Ctrl+Alt+Shift+Q 释放",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                } else {
+                    surfaceView.releasePointerCapture()
+                    pointerCaptured = false
+                    Toast.makeText(this@DesktopActivity, "已释放指针捕获", Toast.LENGTH_SHORT).show()
+                }
             },
         )
         advRow2.addView(
@@ -1761,21 +1828,44 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
             }
             val xKey = when (event.keyCode) {
                 KeyEvent.KEYCODE_ESCAPE -> "Escape"
-                KeyEvent.KEYCODE_TAB -> if (event.isAltPressed) "Alt+Tab" else "Tab"
-                KeyEvent.KEYCODE_ENTER -> "Return"
+                KeyEvent.KEYCODE_TAB -> when {
+                    event.isMetaPressed -> "Super_L+Tab"
+                    event.isAltPressed -> "Alt+Tab"
+                    event.isShiftPressed -> "ISO_Left_Tab"
+                    else -> "Tab"
+                }
+                KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "Return"
                 KeyEvent.KEYCODE_DEL -> "BackSpace"
                 KeyEvent.KEYCODE_FORWARD_DEL -> "Delete"
-                KeyEvent.KEYCODE_SPACE -> "space"
-                KeyEvent.KEYCODE_DPAD_UP -> "Up"
-                KeyEvent.KEYCODE_DPAD_DOWN -> "Down"
-                KeyEvent.KEYCODE_DPAD_LEFT -> if (event.isMetaPressed) "Super_L+Left" else "Left"
-                KeyEvent.KEYCODE_DPAD_RIGHT -> if (event.isMetaPressed) "Super_L+Right" else "Right"
+                KeyEvent.KEYCODE_INSERT -> "Insert"
+                KeyEvent.KEYCODE_MOVE_HOME -> "Home"
+                KeyEvent.KEYCODE_MOVE_END -> "End"
+                KeyEvent.KEYCODE_PAGE_UP -> "Prior"
+                KeyEvent.KEYCODE_PAGE_DOWN -> "Next"
+                KeyEvent.KEYCODE_SPACE -> if (event.isCtrlPressed) "ctrl+space" else "space"
+                KeyEvent.KEYCODE_DPAD_UP -> if (event.isMetaPressed) "Super_L+Up" else "Up"
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (event.isMetaPressed) "Super_L+Down" else "Down"
+                KeyEvent.KEYCODE_DPAD_LEFT -> when {
+                    event.isMetaPressed -> "Super_L+Left"
+                    event.isAltPressed -> "Alt+Left"
+                    else -> "Left"
+                }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> when {
+                    event.isMetaPressed -> "Super_L+Right"
+                    event.isAltPressed -> "Alt+Right"
+                    else -> "Right"
+                }
                 KeyEvent.KEYCODE_META_LEFT, KeyEvent.KEYCODE_META_RIGHT -> "Super_L"
                 KeyEvent.KEYCODE_F1 -> "F1"
                 KeyEvent.KEYCODE_F2 -> "F2"
                 KeyEvent.KEYCODE_F3 -> "F3"
                 KeyEvent.KEYCODE_F4 -> if (event.isAltPressed) "Alt+F4" else "F4"
                 KeyEvent.KEYCODE_F5 -> "F5"
+                KeyEvent.KEYCODE_F6 -> "F6"
+                KeyEvent.KEYCODE_F7 -> "F7"
+                KeyEvent.KEYCODE_F8 -> "F8"
+                KeyEvent.KEYCODE_F9 -> "F9"
+                KeyEvent.KEYCODE_F10 -> "F10"
                 KeyEvent.KEYCODE_F11 -> "F11"
                 KeyEvent.KEYCODE_F12 -> "F12"
                 else -> null
@@ -1787,12 +1877,13 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
             val uni = event.unicodeChar
             if (uni > 0) {
                 val ch = uni.toChar()
-                if (event.isCtrlPressed) {
-                    sendInput("KEY ctrl+${ch.lowercaseChar()}")
-                } else if (event.isMetaPressed) {
-                    sendInput("KEY Super_L+${ch.lowercaseChar()}")
-                } else {
-                    sendInput("TEXT $ch")
+                when {
+                    event.isCtrlPressed && event.isShiftPressed -> sendInput("KEY ctrl+shift+${ch.lowercaseChar()}")
+                    event.isCtrlPressed && event.isAltPressed -> sendInput("KEY ctrl+alt+${ch.lowercaseChar()}")
+                    event.isCtrlPressed -> sendInput("KEY ctrl+${ch.lowercaseChar()}")
+                    event.isAltPressed -> sendInput("KEY alt+${ch.lowercaseChar()}")
+                    event.isMetaPressed -> sendInput("KEY Super_L+${ch.lowercaseChar()}")
+                    else -> sendInput("TEXT $ch")
                 }
                 return true
             }
@@ -1834,7 +1925,8 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
             }
             val elapsed = frameTimeNanos - lastFpsTime
             if (elapsed >= 1_000_000_000L) {
-                val gpuTag = if (hasHardwareTurnip) "Adreno Turnip" else "SW"
+                val gpuTag = resolveGpuStatusTag()
+                val engineTag = if (KestrelApp.instance.containerRuntime.isUsingRootChroot.value) "Chroot" else "PRoot"
                 val fpsLabel = if (activeBlitCount == 0 && idleTickCount > 0) "省电静帧" else "${activeBlitCount}Hz"
                 val batt = runCatching {
                     val st = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -1842,7 +1934,7 @@ class DesktopActivity : ComponentActivity(), SurfaceHolder.Callback, Choreograph
                     val sc = st?.getIntExtra(BatteryManager.EXTRA_SCALE, 100)?.coerceAtLeast(1) ?: 100
                     if (lv >= 0) " · ${lv * 100 / sc}%" else ""
                 }.getOrDefault("")
-                statusText.text = "● Plasma 6 · $gpuTag · ${fbWidth}×${fbHeight} · $fpsLabel$batt"
+                statusText.text = "● Plasma 6 ($engineTag) · $gpuTag · ${fbWidth}×${fbHeight} · $fpsLabel$batt"
                 activeBlitCount = 0
                 idleTickCount = 0
                 lastFpsTime = frameTimeNanos

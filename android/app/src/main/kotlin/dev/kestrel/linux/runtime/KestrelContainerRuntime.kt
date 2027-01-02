@@ -110,6 +110,100 @@ class KestrelContainerRuntime(
     private val _desktopSetupHint = MutableStateFlow("")
     val desktopSetupHint: StateFlow<String> = _desktopSetupHint.asStateFlow()
 
+    private val _isUsingRootChroot = MutableStateFlow(false)
+    val isUsingRootChroot: StateFlow<Boolean> = _isUsingRootChroot.asStateFlow()
+
+    @Volatile
+    private var cachedRootVerified: Boolean? = null
+
+    fun hasSuBinary(): Boolean =
+        listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/data/adb/ksu/bin/su")
+            .any { File(it).exists() }
+
+    fun hasVerifiedRoot(forceRecheck: Boolean = false): Boolean {
+        if (!forceRecheck) cachedRootVerified?.let { return it }
+        if (!hasSuBinary()) {
+            cachedRootVerified = false
+            return false
+        }
+        val ok = runCatching {
+            val proc = ProcessBuilder("su", "-c", "id -u")
+                .redirectErrorStream(true)
+                .start()
+            val finished = proc.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (!finished) {
+                proc.destroyForcibly()
+                false
+            } else {
+                proc.inputStream.bufferedReader().readText().trim() == "0"
+            }
+        }.getOrDefault(false)
+        cachedRootVerified = ok
+        return ok
+    }
+
+    private fun resolveUseRootChroot(): Boolean {
+        val pref = dev.kestrel.linux.KestrelApp.instance.prefs.runtimeBackend
+        return when (pref) {
+            "proot" -> false
+            "chroot" -> hasVerifiedRoot()
+            else -> hasVerifiedRoot()
+        }
+    }
+
+    private fun ensureChrootBindMounts(): Boolean {
+        if (!hasVerifiedRoot()) return false
+        val root = rootfsDir.absolutePath
+        val shmHost = File(tmpDir, "shm").apply { mkdirs() }.absolutePath
+        val hostRunDir = File(context.filesDir, "kestrel-runtime/run").apply { mkdirs() }.absolutePath
+        val sysBatDir = File(hostRunDir, "sys_battery").apply { mkdirs() }.absolutePath
+        val androidMounts = buildString {
+            if (Environment.isExternalStorageManager()) {
+                val ext = Environment.getExternalStorageDirectory()
+                listOf("Download", "Documents", "Pictures").forEach { sub ->
+                    val dir = File(ext, sub)
+                    if (dir.exists() && dir.isDirectory) {
+                        append(
+                            "mkdir -p '$root/mnt/android/$sub'; " +
+                                "mountpoint -q '$root/mnt/android/$sub' || mount --bind '${dir.absolutePath}' '$root/mnt/android/$sub'; ",
+                        )
+                    }
+                }
+            }
+        }
+        val script = """
+            set -e
+            R='$root'
+            mkdir -p "${'$'}R/dev" "${'$'}R/dev/pts" "${'$'}R/dev/shm" "${'$'}R/proc" "${'$'}R/sys" \
+                     "${'$'}R/home" "${'$'}R/run/kestrel/fb" "${'$'}R/run/kestrel/host" "${'$'}R/kestrel-bin"
+            mountpoint -q "${'$'}R/proc" || mount -t proc proc "${'$'}R/proc"
+            mountpoint -q "${'$'}R/sys" || mount -t sysfs sysfs "${'$'}R/sys"
+            mountpoint -q "${'$'}R/dev" || mount --bind /dev "${'$'}R/dev"
+            mountpoint -q "${'$'}R/dev/pts" || mount --bind /dev/pts "${'$'}R/dev/pts"
+            mountpoint -q "${'$'}R/dev/shm" || mount --bind '$shmHost' "${'$'}R/dev/shm"
+            mountpoint -q "${'$'}R/home" || mount --bind '${homeDir.absolutePath}' "${'$'}R/home"
+            mountpoint -q "${'$'}R/run/kestrel/fb" || mount --bind '${fbDir.absolutePath}' "${'$'}R/run/kestrel/fb"
+            mountpoint -q "${'$'}R/run/kestrel/host" || mount --bind '$hostRunDir' "${'$'}R/run/kestrel/host"
+            mountpoint -q "${'$'}R/kestrel-bin" || mount --bind '${context.applicationInfo.nativeLibraryDir}' "${'$'}R/kestrel-bin"
+            mkdir -p "${'$'}R/sys/class/power_supply/BAT0" 2>/dev/null || true
+            mountpoint -q "${'$'}R/sys/class/power_supply/BAT0" || mount --bind '$sysBatDir' "${'$'}R/sys/class/power_supply/BAT0" 2>/dev/null || true
+            $androidMounts
+            chroot "${'$'}R" /bin/true
+        """.trimIndent()
+        return runCatching {
+            val proc = ProcessBuilder("su", "-c", script)
+                .redirectErrorStream(true)
+                .start()
+            val finished = proc.waitFor(4000, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (!finished) {
+                proc.destroyForcibly()
+                false
+            } else {
+                proc.exitValue() == 0
+            }
+        }.getOrDefault(false)
+    }
+
     private var nextTabId = 1
 
     private val termLock = Any()
@@ -1607,8 +1701,17 @@ class KestrelContainerRuntime(
                   export PULSE_SINK=kestrel_out
                 fi
 
-                # Auto-detect Adreno Turnip-KGSL Hardware GPU (Vulkan 1.4 + Zink OpenGL 4.6/ES 3.2)
-                if [ -r /dev/kgsl-3d0 ] && [ -f /usr/share/vulkan/icd.d/freedreno_icd.aarch64.json ]; then
+                # GPU Acceleration Selection: Adreno Turnip (KGSL) / Mali PanVK (experimental) / Multi-threaded llvmpipe SW
+                GPU_PREF="${'$'}{KESTREL_GPU_PREF:-auto}"
+                if [ "${'$'}GPU_PREF" = "auto" ] && [ -f /etc/kestrel-gpu-mode ]; then
+                  GPU_PREF="$(cat /etc/kestrel-gpu-mode 2>/dev/null | tr -d '\r\n')"
+                fi
+                if [ "${'$'}GPU_PREF" = "software" ]; then
+                  export LIBGL_ALWAYS_SOFTWARE=1
+                  export GALLIUM_DRIVER=llvmpipe
+                  export LP_NUM_THREADS=4
+                  export KESTREL_GPU_MODE="SOFTWARE_LLVMPIPE"
+                elif ( [ "${'$'}GPU_PREF" = "auto" ] || [ "${'$'}GPU_PREF" = "turnip" ] ) && [ -r /dev/kgsl-3d0 ] && [ -f /usr/share/vulkan/icd.d/freedreno_icd.aarch64.json ]; then
                   export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/freedreno_icd.aarch64.json
                   export MESA_LOADER_DRIVER_OVERRIDE=zink
                   export GALLIUM_DRIVER=zink
@@ -1616,9 +1719,19 @@ class KestrelContainerRuntime(
                   export TU_DEBUG=noconform
                   export LIBGL_KOPPER_DRI2=1
                   export KESTREL_GPU_MODE="TURNIP_KGSL_ZINK_HW"
+                elif ( [ "${'$'}GPU_PREF" = "auto" ] || [ "${'$'}GPU_PREF" = "panvk" ] ) && [ -r /dev/mali0 ] && [ -f /usr/share/vulkan/icd.d/panfrost_icd.aarch64.json ]; then
+                  export VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/panfrost_icd.aarch64.json
+                  export MESA_LOADER_DRIVER_OVERRIDE=zink
+                  export GALLIUM_DRIVER=zink
+                  export MESA_VK_WSI_DEBUG=sw
+                  export PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1
+                  export LIBGL_KOPPER_DRI2=1
+                  export KESTREL_GPU_MODE="MALI_PANVK_ZINK_HW"
                 else
                   export LIBGL_ALWAYS_SOFTWARE=1
-                  export KESTREL_GPU_MODE="SOFTWARE"
+                  export GALLIUM_DRIVER=llvmpipe
+                  export LP_NUM_THREADS=4
+                  export KESTREL_GPU_MODE="SOFTWARE_LLVMPIPE"
                 fi
 
                 # Upgrade-Safe Kestrel Defaults in /etc/xdg/kestrel (NEVER clobbers user settings or KDE BreezeDark button palette!)
@@ -1971,6 +2084,9 @@ class KestrelContainerRuntime(
             fi
             """.trimIndent() + "\n",
         )
+        File(rootfsDir, "etc/kestrel-gpu-mode").writeText(
+            dev.kestrel.linux.KestrelApp.instance.prefs.gpuMode + "\n",
+        )
         val vimrc = File(homeDir, ".vimrc")
         if (!vimrc.exists()) {
             vimrc.writeText(
@@ -2035,7 +2151,22 @@ class KestrelContainerRuntime(
             envList.add("PROOT_LOADER=${loaderPath.absolutePath}")
         }
 
-        if (prootBin.exists() && hasDebianShell) {
+        val useChroot = hasDebianShell && resolveUseRootChroot() && ensureChrootBindMounts()
+        _isUsingRootChroot.value = useChroot
+        val gpuPref = dev.kestrel.linux.KestrelApp.instance.prefs.gpuMode
+        if (useChroot) {
+            val guestShell = if (File(rootfsDir, "bin/bash").exists()) "/bin/bash" else "/bin/sh"
+            val tz = TimeZone.getDefault().id.ifBlank { "Asia/Shanghai" }
+            val chrootCmd = "env HOME=/home USER=root TZ='$tz' TERM=xterm-256color COLORTERM=truecolor " +
+                "LANG=C.UTF-8 LC_ALL=C.UTF-8 LC_CTYPE=C.UTF-8 " +
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin " +
+                "KESTREL_GUESTD_ADDR=127.0.0.1:47291 KESTREL_GPU_PREF='$gpuPref' " +
+                "chroot '${rootfsDir.absolutePath}' $guestShell -i"
+            val suPath = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/data/adb/ksu/bin/su")
+                .firstOrNull { File(it).exists() } ?: "su"
+            exePath = suPath
+            args = arrayOf("-c", chrootCmd)
+        } else if (prootBin.exists() && hasDebianShell) {
             val guestShell = if (File(rootfsDir, "bin/bash").exists()) "/bin/bash" else "/bin/sh"
             val argList = mutableListOf(
                 "--link2symlink",
@@ -2493,59 +2624,77 @@ class KestrelContainerRuntime(
                     startGuestDaemonIfNeeded(nativeBin("libkestrel_guestd.so"))
                     ensureRootfsConfig(nativeBin("libkctl.so"))
 
-                    val prootBin = nativeBin("libproot.so")
-                    val loaderPath = nativeBin("libproot_loader.so")
-                    val argList = mutableListOf(
-                        prootBin.absolutePath,
-                        "--link2symlink",
-                        "-0",
-                        "-r", rootfsDir.absolutePath,
-                        "-b", "/dev",
-                        "-b", "/proc",
-                        "-b", "/sys",
-                        "-b", "/system",
-                        "-b", "/apex",
-                    )
-                    if (File("/linkerconfig").exists()) {
-                        argList.add("-b")
-                        argList.add("/linkerconfig")
-                    }
-                    argList.addAll(
-                        listOf(
-                            "-b", "${homeDir.absolutePath}:/home",
-                            "-b", "${fbDir.absolutePath}:/run/kestrel/fb",
-                            "-b", "${File(tmpDir, "shm").apply { mkdirs() }.absolutePath}:/dev/shm",
-                            "-b", "${context.applicationInfo.nativeLibraryDir}:/kestrel-bin",
-                        ),
-                    )
-                    appendHostSeamlessBinds(argList)
-                    argList.addAll(
-                        listOf(
-                            "-w", "/home",
-                            "/usr/local/bin/kestrel-desktop-start",
-                            width.toString(),
-                            height.toString(),
-                            String.format(Locale.US, "%.2f", scale),
-                        ),
-                    )
-                    desktopProotProcess = ProcessBuilder(argList).apply {
-                        environment().apply {
-                            put("HOME", "/home")
-                            put("USER", "root")
-                            put("TZ", TimeZone.getDefault().id.ifBlank { "Asia/Shanghai" })
-                            put("LANG", "C.UTF-8")
-                            put("LC_ALL", "C.UTF-8")
-                            put("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
-                            put("LD_LIBRARY_PATH", context.applicationInfo.nativeLibraryDir)
-                            put("PROOT_TMP_DIR", tmpDir.absolutePath)
-                            put("PROOT_NO_SECCOMP", "1")
-                            put("KESTREL_GUESTD_ADDR", "127.0.0.1:47291")
-                            if (loaderPath.exists()) {
-                                put("PROOT_LOADER", loaderPath.absolutePath)
-                            }
+                    val gpuPref = dev.kestrel.linux.KestrelApp.instance.prefs.gpuMode
+                    val scaleStr = String.format(Locale.US, "%.2f", scale)
+                    val useChroot = resolveUseRootChroot() && ensureChrootBindMounts()
+                    _isUsingRootChroot.value = useChroot
+                    if (useChroot) {
+                        val tz = TimeZone.getDefault().id.ifBlank { "Asia/Shanghai" }
+                        val suPath = listOf("/system/bin/su", "/system/xbin/su", "/sbin/su", "/data/adb/ksu/bin/su")
+                            .firstOrNull { File(it).exists() } ?: "su"
+                        val chrootCmd = "env HOME=/home USER=root TZ='$tz' LANG=C.UTF-8 LC_ALL=C.UTF-8 " +
+                            "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin " +
+                            "KESTREL_GUESTD_ADDR=127.0.0.1:47291 KESTREL_GPU_PREF='$gpuPref' " +
+                            "chroot '${rootfsDir.absolutePath}' /usr/local/bin/kestrel-desktop-start $width $height $scaleStr"
+                        desktopProotProcess = ProcessBuilder(suPath, "-c", chrootCmd)
+                            .redirectErrorStream(true)
+                            .start()
+                    } else {
+                        val prootBin = nativeBin("libproot.so")
+                        val loaderPath = nativeBin("libproot_loader.so")
+                        val argList = mutableListOf(
+                            prootBin.absolutePath,
+                            "--link2symlink",
+                            "-0",
+                            "-r", rootfsDir.absolutePath,
+                            "-b", "/dev",
+                            "-b", "/proc",
+                            "-b", "/sys",
+                            "-b", "/system",
+                            "-b", "/apex",
+                        )
+                        if (File("/linkerconfig").exists()) {
+                            argList.add("-b")
+                            argList.add("/linkerconfig")
                         }
-                        redirectErrorStream(true)
-                    }.start()
+                        argList.addAll(
+                            listOf(
+                                "-b", "${homeDir.absolutePath}:/home",
+                                "-b", "${fbDir.absolutePath}:/run/kestrel/fb",
+                                "-b", "${File(tmpDir, "shm").apply { mkdirs() }.absolutePath}:/dev/shm",
+                                "-b", "${context.applicationInfo.nativeLibraryDir}:/kestrel-bin",
+                            ),
+                        )
+                        appendHostSeamlessBinds(argList)
+                        argList.addAll(
+                            listOf(
+                                "-w", "/home",
+                                "/usr/local/bin/kestrel-desktop-start",
+                                width.toString(),
+                                height.toString(),
+                                scaleStr,
+                            ),
+                        )
+                        desktopProotProcess = ProcessBuilder(argList).apply {
+                            environment().apply {
+                                put("HOME", "/home")
+                                put("USER", "root")
+                                put("TZ", TimeZone.getDefault().id.ifBlank { "Asia/Shanghai" })
+                                put("LANG", "C.UTF-8")
+                                put("LC_ALL", "C.UTF-8")
+                                put("PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin")
+                                put("LD_LIBRARY_PATH", context.applicationInfo.nativeLibraryDir)
+                                put("PROOT_TMP_DIR", tmpDir.absolutePath)
+                                put("PROOT_NO_SECCOMP", "1")
+                                put("KESTREL_GUESTD_ADDR", "127.0.0.1:47291")
+                                put("KESTREL_GPU_PREF", gpuPref)
+                                if (loaderPath.exists()) {
+                                    put("PROOT_LOADER", loaderPath.absolutePath)
+                                }
+                            }
+                            redirectErrorStream(true)
+                        }.start()
+                    }
 
                     val fb = File(fbDir, "Xvfb_screen0")
                     repeat(50) {

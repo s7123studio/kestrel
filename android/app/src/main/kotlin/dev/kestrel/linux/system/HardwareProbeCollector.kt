@@ -37,8 +37,10 @@ object HardwareProbeCollector {
         val batteryIgnored = pm.isIgnoringBatteryOptimizations(context.packageName)
 
         val hasKgslAdreno = File("/dev/kgsl-3d0").let { it.exists() && it.canRead() }
+        val hasMaliGpu = File("/dev/mali0").exists()
         val gpuRenderer = when {
             hasKgslAdreno -> "Qualcomm Adreno (KGSL / Turnip-ready)"
+            hasMaliGpu -> "ARM Mali / Immortalis (PanVK)"
             else -> Build.HARDWARE
         }
         val ppkMonitorDisabled = runCatching {

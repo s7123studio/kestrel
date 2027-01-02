@@ -259,7 +259,8 @@ class MainActivity : ComponentActivity() {
                         val dm = resources.displayMetrics
                         val longSide = maxOf(dm.widthPixels, dm.heightPixels)
                         val shortSide = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1)
-                        val shortFb = 720
+                        val isTablet = resources.configuration.smallestScreenWidthDp >= 600
+                        val shortFb = if (isTablet) 1080 else 720
                         val longFb = (((shortFb * longSide) / shortSide) / 16) * 16
                         val isPortrait = targetDisplay == null && KestrelApp.instance.prefs.desktopPortrait
                         val desktopW = when {
@@ -515,7 +516,8 @@ class MainActivity : ComponentActivity() {
                                 val dm = resources.displayMetrics
                                 val longSide = maxOf(dm.widthPixels, dm.heightPixels)
                                 val shortSide = minOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1)
-                                val desktopH = if (targetDisplay != null) 1080 else 720
+                                val isTablet = resources.configuration.smallestScreenWidthDp >= 600
+                                val desktopH = if (targetDisplay != null || isTablet) 1080 else 720
                                 val desktopW = if (targetDisplay != null) 1920 else (((desktopH * longSide) / shortSide) / 16) * 16
                                 containerRuntime.launchOrInstallDesktop(desktopW, desktopH, scale = KestrelApp.instance.prefs.desktopScale) {
                                     DesktopActivity.launchOnDisplay(this@MainActivity, targetDisplay, launchCmd = app.execCmd)
